@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Package, Puzzle, Power, Search, X, Server, Download, Check, Loader2, Shield, AlertTriangle, Upload } from 'lucide-react';
 import { pluginRegistry, type RegisteredPlugin } from '../../api';
+import type { RenderServer } from '../../types';
 import { RENDER_SERVER_BASE_URL } from '../../export/renderServerConfig';
 import { useRenderServersStatus, type RenderServerOption } from '../../export/useRenderServersStatus';
 import { showAlert } from '../shared/showAlert';
@@ -71,7 +72,7 @@ interface ServerPluginEntry {
   installedAt: number;
 }
 
-export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
+export const PluginsModal = ({ onClose, renderServers = [] }: { onClose: () => void; renderServers?: RenderServer[] }) => {
   const [search, setSearch] = useState('');
   const [activeTab, setActiveTab] = useState<SidebarTab>('marketplace');
   const [plugins, setPlugins] = useState<RegisteredPlugin[]>(pluginRegistry.getAllPlugins());
@@ -83,30 +84,33 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const renderServerCandidates: RenderServerOption[] = [
-    { url: RENDER_SERVER_BASE_URL, label: RENDER_SERVER_BASE_URL.replace(/^https?:\/\//, '') },
-  ];
+  // The servers of the user come before the default one on their own machine.
+  const renderServerCandidates: RenderServerOption[] = [...new Set([...renderServers.map((server) => server.url.trim()).filter(Boolean), RENDER_SERVER_BASE_URL])]
+    .map((url) => ({ url, label: url.replace(/^https?:\/\//, '') }));
   const { available: spaceRenderServers } = useRenderServersStatus(renderServerCandidates, 5000, true, 'server-plugins');
 
+  const serverUrl = spaceRenderServers[0]?.url;
+
   const fetchServerPlugins = useCallback(async () => {
+    if (!serverUrl) return;
     try {
-      const res = await fetch(`${RENDER_SERVER_BASE_URL}/api/plugins`);
+      const res = await fetch(`${serverUrl}/api/plugins`);
       if (res.ok) {
         const data = await res.json();
         setServerPlugins(data.plugins ?? []);
       }
     } catch { /* ignore */ }
-  }, []);
+  }, [serverUrl]);
 
   useEffect(() => {
-    if (spaceRenderServers.length === 0) {
+    if (!serverUrl) {
       setServerPlugins([]);
       return;
     }
     void fetchServerPlugins();
     const interval = setInterval(fetchServerPlugins, 10000);
     return () => clearInterval(interval);
-  }, [fetchServerPlugins, spaceRenderServers]);
+  }, [fetchServerPlugins, serverUrl]);
 
   const hasServer = spaceRenderServers.length > 0;
   const visibleTab = activeTab === 'server' && !hasServer ? 'marketplace' : activeTab;
@@ -130,7 +134,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
 
     if (plugin.type === 'server-plugin' && spaceRenderServers.length > 0) {
       try {
-        const res = await fetch(`${RENDER_SERVER_BASE_URL}/api/plugin-install-requests`, {
+        const res = await fetch(`${serverUrl}/api/plugin-install-requests`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ pluginId: plugin.id, pluginVersion: plugin.version, source: 'marketplace', permissions: plugin.permissions, description: plugin.description }),
@@ -144,7 +148,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
       for (const dep of plugin.dependencies ?? []) {
         if (dep.type === 'server-plugin' && spaceRenderServers.length > 0) {
           try {
-            const res = await fetch(`${RENDER_SERVER_BASE_URL}/api/plugin-install-requests`, {
+            const res = await fetch(`${serverUrl}/api/plugin-install-requests`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ pluginId: dep.id, pluginVersion: dep.version, source: 'marketplace', permissions: ['renderer:read'], description: dep.id }),
@@ -167,7 +171,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
         try {
           const statuses = await Promise.all(
             serverDepIds.map(async (id) => {
-              const res = await fetch(`${RENDER_SERVER_BASE_URL}/api/plugin-install-requests/${id}`);
+              const res = await fetch(`${serverUrl}/api/plugin-install-requests/${id}`);
               if (!res.ok) return { status: 'unknown' };
               return res.json();
             })
@@ -194,7 +198,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
 
   const handleRemoveServerPlugin = async (id: string) => {
     try {
-      await fetch(`${RENDER_SERVER_BASE_URL}/api/plugins/${id}`, { method: 'DELETE' });
+      await fetch(`${serverUrl}/api/plugins/${id}`, { method: 'DELETE' });
       fetchServerPlugins();
     } catch { /* ignore */ }
   };

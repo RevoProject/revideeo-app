@@ -44,7 +44,7 @@ export const AppSettingsModal = ({
   const [renderServers, setRenderServers] = useState<RenderServer[]>(settings.renderServers ?? []);
   const [showServers, setShowServers] = useState(false);
   const [showExperimental, setShowExperimental] = useState(false);
-  const [mobileRenderEnabled, setMobileRenderEnabled] = useState(settings.mobileRenderEnabled ?? false);
+  const [mobileRenderEnabled, setMobileRenderEnabled] = useState(settings.mobileRenderEnabled ?? true);
   const [showFeatureUnavailable, setShowFeatureUnavailable] = useState(false);
   const { t } = useTranslation();
 
@@ -118,61 +118,57 @@ export const AppSettingsModal = ({
               </button>
             ))}
           </div>
-          {(!mobile || mobileRenderEnabled) && (
-            <>
+          <button
+            type="button"
+            onClick={() => setShowServers((open) => !open)}
+            className="flex items-center gap-1 text-xs text-gray-300 hover:text-white"
+          >
+            {showServers ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            {t('settings.renderServers')}
+          </button>
+          {showServers && (
+            <div className="fade-in flex flex-col gap-3 border-l border-[#2c2d33] pl-3">
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2">
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate text-xs font-semibold text-gray-200">Localhost</span>
+                  <span className="truncate text-[10px] text-gray-500">{RENDER_SERVER_BASE_URL}</span>
+                </div>
+                <span className="whitespace-nowrap text-[10px] text-green-400">auto</span>
+              </div>
+              {renderServers.map((server) => (
+                <div key={server.id} className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={server.url}
+                      onChange={(event) => updateServer(server.id, { url: event.target.value })}
+                      placeholder="http://192.168.1.10:33623"
+                      className="min-w-0 flex-1 rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2 text-xs text-gray-200 outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeServer(server.id)}
+                      title={t('settings.removeServer')}
+                      className="shrink-0 rounded-lg border border-[#2c2d33] bg-[#202124] p-2 text-gray-400 hover:text-red-400"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                  <input
+                    value={server.alias ?? ''}
+                    onChange={(event) => updateServer(server.id, { alias: event.target.value })}
+                    placeholder={t('settings.aliasPlaceholder')}
+                    className="rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2 text-xs text-gray-200 outline-none focus:border-blue-500"
+                  />
+                </div>
+              ))}
               <button
                 type="button"
-                onClick={() => setShowServers((open) => !open)}
-                className="flex items-center gap-1 text-xs text-gray-300 hover:text-white"
+                onClick={addServer}
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2 text-xs font-bold text-gray-300 hover:text-white"
               >
-                {showServers ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                {t('settings.renderServers')}
+                <Plus size={14} /> {t('settings.addServer')}
               </button>
-              {showServers && (
-                <div className="fade-in flex flex-col gap-3 border-l border-[#2c2d33] pl-3">
-                  <div className="flex items-center justify-between gap-2 rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2">
-                    <div className="flex min-w-0 flex-col">
-                      <span className="truncate text-xs font-semibold text-gray-200">Localhost</span>
-                      <span className="truncate text-[10px] text-gray-500">{RENDER_SERVER_BASE_URL}</span>
-                    </div>
-                    <span className="whitespace-nowrap text-[10px] text-green-400">auto</span>
-                  </div>
-                  {renderServers.map((server) => (
-                    <div key={server.id} className="flex flex-col gap-2">
-                      <div className="flex items-center gap-2">
-                        <input
-                          value={server.url}
-                          onChange={(event) => updateServer(server.id, { url: event.target.value })}
-                          placeholder="http://192.168.1.10:33623"
-                          className="min-w-0 flex-1 rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2 text-xs text-gray-200 outline-none focus:border-blue-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => removeServer(server.id)}
-                          title={t('settings.removeServer')}
-                          className="shrink-0 rounded-lg border border-[#2c2d33] bg-[#202124] p-2 text-gray-400 hover:text-red-400"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                      <input
-                        value={server.alias ?? ''}
-                        onChange={(event) => updateServer(server.id, { alias: event.target.value })}
-                        placeholder={t('settings.aliasPlaceholder')}
-                        className="rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2 text-xs text-gray-200 outline-none focus:border-blue-500"
-                      />
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={addServer}
-                    className="flex items-center justify-center gap-1.5 rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2 text-xs font-bold text-gray-300 hover:text-white"
-                  >
-                    <Plus size={14} /> {t('settings.addServer')}
-                  </button>
-                </div>
-              )}
-            </>
+            </div>
           )}
           {mobile && (
             <div className="flex flex-col gap-2">

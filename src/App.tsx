@@ -2725,7 +2725,7 @@ export default function ReVideeo() {
         />
       )}
       {modal === 'shortcuts' && <ShortcutsModal onClose={() => setModal(null)} />}
-      {modal === 'plugins' && <PluginsModal onClose={() => { setModal(previousModalRef.current ?? null); previousModalRef.current = null; }} />}
+      {modal === 'plugins' && <PluginsModal renderServers={settings.renderServers} onClose={() => { setModal(previousModalRef.current ?? null); previousModalRef.current = null; }} />}
       {modal === 'juicer' && (
         <JuicerModal
           onClose={() => setModal(null)}

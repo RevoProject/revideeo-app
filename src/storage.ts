@@ -14,7 +14,7 @@ import { Sha256 } from './sha256';
 const PROJECTS_KEY = 'revideeo:projects';
 const SETTINGS_KEY = 'revideeo:settings';
 
-const DEFAULT_SETTINGS: AppSettings = { autoSaveIntervalMinutes: 5, language: 'pl', renderServers: [], mobileRenderEnabled: false };
+const DEFAULT_SETTINGS: AppSettings = { autoSaveIntervalMinutes: 5, language: 'pl', renderServers: [], mobileRenderEnabled: true };
 
 // --- localStorage: project metadata ---
 
