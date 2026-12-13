@@ -33,6 +33,21 @@ self.addEventListener('fetch', (event) => {
 
   if (request.url.includes('/api/') || request.url.includes('/__revideeo_media') || request.url.includes('/version.json')) return;
 
+  // Source files of the development server change in place: a cached copy would be stale.
+  if (/^\/(src|packages|plugins|node_modules|@)/.test(url.pathname)) return;
+
+  // Pages come from the network when it is there, so that a new version shows at once.
+  if (request.mode === 'navigate') {
+    event.respondWith(fetch(request).then((response) => {
+      if (response.ok) {
+        const clone = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+      }
+      return response;
+    }).catch(() => caches.match(request).then((cached) => cached || caches.match('/index.html'))));
+    return;
+  }
+
   event.respondWith(
     caches.match(request).then((cached) => {
       const fetchPromise = fetch(request).then((response) => {

@@ -10,6 +10,14 @@ const VERSION_KEY = 'revideeo:app-version';
 
 export const registerServiceWorker = async (): Promise<ServiceWorkerRegistration | null> => {
   if (!('serviceWorker' in navigator)) return null;
+  // In development the worker would serve yesterday's code; remove one installed earlier.
+  if (import.meta.env.DEV) {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+    const keys = await caches.keys();
+    await Promise.all(keys.map((key) => caches.delete(key)));
+    return null;
+  }
   try {
     const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
     return reg;
