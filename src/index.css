@@ -106,6 +106,8 @@ body {
   margin: 0;
   background: transparent;
   cursor: pointer;
+  /* A vertical swipe scrolls the panel, a sideways one moves the slider. */
+  touch-action: pan-y;
 }
 
 .range:disabled {
