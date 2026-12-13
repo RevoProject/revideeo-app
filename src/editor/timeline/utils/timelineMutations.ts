@@ -96,3 +96,31 @@ export const addEdgeTrack = (
   position === 'top'
     ? { clips, settings: [...settings, track], trackIndex: settings.length }
     : { clips: clips.map((clip) => ({ ...clip, trackIndex: clip.trackIndex + 1 })), settings: [track, ...settings], trackIndex: 0 };
+
+type Placed = Pick<StoredClip, 'trackIndex' | 'offsetInTimeline' | 'durationInFrames'>;
+
+/**
+ * A track with room for a new clip: the wanted one, else the nearest free track above it,
+ * else one below. Null when every unlocked track is taken for that time.
+ */
+export const freeTrackFor = (clips: readonly Placed[], wanted: Placed, trackCount: number, isLocked: (trackIndex: number) => boolean): number | null => {
+  const end = wanted.offsetInTimeline + wanted.durationInFrames;
+  const free = (trackIndex: number) => !isLocked(trackIndex)
+    && !clips.some((clip) => clip.trackIndex === trackIndex && clip.offsetInTimeline < end && clip.offsetInTimeline + clip.durationInFrames > wanted.offsetInTimeline);
+  const order = Array.from({ length: trackCount }, (_, index) => index).sort((a, b) => {
+    const rank = (index: number) => (index >= wanted.trackIndex ? index - wanted.trackIndex : trackCount + wanted.trackIndex - index);
+    return rank(a) - rank(b);
+  });
+  return order.find(free) ?? null;
+};
+
+/** The first frame at or after the wanted one where the clip fits on its track. */
+export const firstGapFrom = (clips: readonly Placed[], wanted: Placed): number =>
+  clips
+    .filter((clip) => clip.trackIndex === wanted.trackIndex)
+    .sort((a, b) => a.offsetInTimeline - b.offsetInTimeline)
+    .reduce((start, clip) => (
+      clip.offsetInTimeline < start + wanted.durationInFrames && clip.offsetInTimeline + clip.durationInFrames > start
+        ? clip.offsetInTimeline + clip.durationInFrames
+        : start
+    ), wanted.offsetInTimeline);

@@ -70,7 +70,7 @@ import { downloadVideoBlob, exportVideo, correctAssetDurationsBeforeExport, isOn
 import { type ToolView } from './editor/tools/ToolsMenu';
 import { ContextMenu } from './components/shared/ContextMenu';
 import { Timeline as TimelineView } from './editor/timeline/Timeline';
-import { addEdgeTrack, type NewTrackPosition, rippleDeleteClips } from './editor/timeline/utils/timelineMutations';
+import { addEdgeTrack, firstGapFrom, freeTrackFor, type NewTrackPosition, rippleDeleteClips } from './editor/timeline/utils/timelineMutations';
 import type { ContextMenuState, ContextMenuTarget, MediaAsset, OpenProject, RenderClip } from './editor/editorTypes';
 import { ShortcutsModal } from './components/modals/ShortcutsModal';
 import { ExportFilmModal } from './components/modals/ExportFilmModal';
@@ -1560,27 +1560,6 @@ export default function ReVideeo() {
     [assets, FPS],
   );
 
-  const createClipFromAsset = useCallback(
-    (sourceId: string, trackIndex: number, offsetInTimeline: number) => {
-      if (isTrackLocked(trackIndex)) return;
-      const clip = buildClipFromAsset(sourceId, trackIndex, offsetInTimeline);
-      if (!clip) return;
-      beginEdit();
-      setClips((prev) => splitOverlapsForClip(prev, clip));
-      setSelectedClipId(clip.id);
-      setSelectedTrack(trackIndex);
-      setDirty(true);
-    },
-    [beginEdit, buildClipFromAsset, isTrackLocked],
-  );
-
-  const handleMediaDrop = useCallback(
-    (sourceId: string, trackIndex: number, frame: number) => {
-      createClipFromAsset(sourceId, trackIndex, frame);
-    },
-    [createClipFromAsset],
-  );
-
   // Adds a track above or below the others. Returns null when the track limit is reached.
   const addTrackAtEdge = (position: NewTrackPosition, current: StoredClip[]) => {
     if (!project) return null;
@@ -1595,6 +1574,31 @@ export default function ReVideeo() {
     setSelectedTrack(added.trackIndex);
     setDirty(true);
     return added;
+  };
+
+  // A new clip never cuts into what is already there: it takes a free track, a new one, or the next gap.
+  const createClipFromAsset = (sourceId: string, trackIndex: number, offsetInTimeline: number) => {
+    if (!project || isTrackLocked(trackIndex)) return;
+    let clip = buildClipFromAsset(sourceId, trackIndex, offsetInTimeline);
+    if (!clip) return;
+    let placed = clips;
+    const free = freeTrackFor(clips, clip, project.trackCount, isTrackLocked);
+    if (free !== null) {
+      clip = { ...clip, trackIndex: free };
+    } else if (project.trackCount < getMaxTracks()) {
+      const added = addTrackAtEdge('top', clips);
+      if (!added) return;
+      placed = added.clips;
+      clip = { ...clip, trackIndex: added.trackIndex };
+    } else {
+      clip = { ...clip, offsetInTimeline: firstGapFrom(clips, clip) };
+    }
+    beginEdit();
+    setClips([...placed, clip]);
+    setSelectedClipId(clip.id);
+    setSelectedClipIds([clip.id]);
+    setSelectedTrack(clip.trackIndex);
+    setDirty(true);
   };
 
   const handleMediaDropOnNewTrack = (sourceId: string, position: NewTrackPosition, frame: number) => {
@@ -1619,12 +1623,7 @@ export default function ReVideeo() {
     return true;
   };
 
-  const handlePlaceAsset = useCallback(
-    (sourceId: string) => {
-      createClipFromAsset(sourceId, selectedTrack, currentFrame);
-    },
-    [createClipFromAsset, selectedTrack, currentFrame],
-  );
+  const handlePlaceAsset = (sourceId: string) => createClipFromAsset(sourceId, selectedTrack, currentFrame);
 
   const addTextLayer = useCallback(() => {
     if (!project) return;
@@ -2324,7 +2323,7 @@ export default function ReVideeo() {
                 ) : undefined}
               />
             )}
-            timeline={<TimelineView mobile clips={clips} totalFrames={totalFrames} currentFrame={currentFrame} fps={FPS} selectedTrack={selectedTrack} trackCount={project.trackCount} trackSettings={trackSettings} playerRef={playerRef} isPlaying={isPlaying} onSeek={seekTo} selectedClipIds={selectedClipIds} onSelectClip={selectClip} onSelectClips={selectClips} onSelectTrack={setSelectedTrack} markers={markers} assets={assets} onSplit={handleSplit} onQuickTransition={handleQuickTransition} onAddTrack={handleAddTrack} onBeginEdit={beginEdit} onUpdateClipFromDrag={applyClipDrag} onTransitionResize={applyTransitionResize} onTransitionDrop={handleTransitionDrop} onSelectTransition={(clipId, trackIndex) => { setSelectedClipId(clipId); setSelectedTrack(trackIndex); }} onToggleTrackSetting={toggleTrackSetting} onRenameTrack={renameTrack} onContextMenuClip={(event, clipId) => { if (!selectedClipIds.includes(clipId)) selectClip(clipId); showContextMenu(event, { kind: 'clip', clipId }); }} onContextMenuTrack={(event, trackIndex) => showContextMenu(event, { kind: 'track', trackIndex })} onContextMenuEmpty={(event, trackIndex) => showContextMenu(event, { kind: 'empty', trackIndex })} onClearSelection={() => { setSelectedClipId(null); setSelectedClipIds([]); }} onOpenProperties={() => mobileShellRef.current?.openSheet({ kind: 'tools', view: 'properties' })} onOpenTransitions={() => mobileShellRef.current?.openSheet({ kind: 'tools', view: 'transitions' })} onClipDragEnd={handleClipDragEnd} onMediaDrop={handleMediaDrop} onMediaDropOnNewTrack={handleMediaDropOnNewTrack} onClipsDropOnNewTrack={handleClipsDropOnNewTrack} />}
+            timeline={<TimelineView mobile clips={clips} totalFrames={totalFrames} currentFrame={currentFrame} fps={FPS} selectedTrack={selectedTrack} trackCount={project.trackCount} trackSettings={trackSettings} playerRef={playerRef} isPlaying={isPlaying} onSeek={seekTo} selectedClipIds={selectedClipIds} onSelectClip={selectClip} onSelectClips={selectClips} onSelectTrack={setSelectedTrack} markers={markers} assets={assets} onSplit={handleSplit} onQuickTransition={handleQuickTransition} onAddTrack={handleAddTrack} onBeginEdit={beginEdit} onUpdateClipFromDrag={applyClipDrag} onTransitionResize={applyTransitionResize} onTransitionDrop={handleTransitionDrop} onSelectTransition={(clipId, trackIndex) => { setSelectedClipId(clipId); setSelectedTrack(trackIndex); }} onToggleTrackSetting={toggleTrackSetting} onRenameTrack={renameTrack} onContextMenuClip={(event, clipId) => { if (!selectedClipIds.includes(clipId)) selectClip(clipId); showContextMenu(event, { kind: 'clip', clipId }); }} onContextMenuTrack={(event, trackIndex) => showContextMenu(event, { kind: 'track', trackIndex })} onContextMenuEmpty={(event, trackIndex) => showContextMenu(event, { kind: 'empty', trackIndex })} onClearSelection={() => { setSelectedClipId(null); setSelectedClipIds([]); }} onOpenProperties={() => mobileShellRef.current?.openSheet({ kind: 'tools', view: 'properties' })} onOpenTransitions={() => mobileShellRef.current?.openSheet({ kind: 'tools', view: 'transitions' })} onClipDragEnd={handleClipDragEnd} onMediaDrop={createClipFromAsset} onMediaDropOnNewTrack={handleMediaDropOnNewTrack} onClipsDropOnNewTrack={handleClipsDropOnNewTrack} />}
           />
         </div>
       )}
@@ -2512,7 +2511,7 @@ export default function ReVideeo() {
         onOpenProperties={() => { setToolView('properties'); setPropertiesOpen(true); }}
         onOpenTransitions={() => { setToolView('transitions'); setPropertiesOpen(true); }}
         onClipDragEnd={handleClipDragEnd}
-        onMediaDrop={handleMediaDrop}
+        onMediaDrop={createClipFromAsset}
         onMediaDropOnNewTrack={handleMediaDropOnNewTrack}
         onClipsDropOnNewTrack={handleClipsDropOnNewTrack}
         height={timelineHeight}
