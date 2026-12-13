@@ -8,6 +8,7 @@ import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, 
 import type { NativePlayerHandle } from '@revideeo/player';
 import { ArrowRightLeft } from 'lucide-react';
 import type { StoredClip, TimelineMarker, TrackSettings } from '../../types';
+import { RangeInput } from '../../components/shared/RangeInput';
 import { useTranslation } from '../../i18n';
 import { getMaxTracks } from '../../capabilities';
 import { TimelineControls } from './components/TimelineControls';
@@ -544,7 +545,7 @@ export const Timeline = ({
       {!mobile && (
         <TimelineControls mobile={mobile} playerRef={playerRef} isPlaying={isPlaying} trackCount={trackCount} maxTracks={getMaxTracks()} currentFrame={currentFrame} totalFrames={totalFrames} fps={fps} onSeek={onSeek} onSplit={onSplit} onAddTrack={onAddTrack} onFitZoom={fitZoom} />
       )}
-      {mobile && <div className="flex shrink-0 items-center gap-2 border-b border-[#222429] bg-[#18191c] px-3 py-1.5"><span className="text-[10px] text-gray-500">Zoom</span><input type="range" min={MIN_ZOOM} max={4} step={0.05} value={timelineZoom} onChange={(event) => setZoom(Number(event.target.value))} className="w-full accent-[#2563EB]" aria-label={t('timeline.zoomAria')} /><span className="w-8 text-right font-mono text-[10px] text-gray-500">{timelineZoom.toFixed(1)}x</span></div>}
+      {mobile && <div className="flex shrink-0 items-center gap-2 border-b border-[#222429] bg-[#18191c] px-3 py-1.5"><span className="text-[10px] text-gray-500">Zoom</span><RangeInput min={MIN_ZOOM} max={4} step={0.05} value={timelineZoom} onChange={(event) => setZoom(Number(event.target.value))} aria-label={t('timeline.zoomAria')} /><span className="w-8 text-right font-mono text-[10px] text-gray-500">{timelineZoom.toFixed(1)}x</span></div>}
       <div
         ref={scrollRef}
         className="flex-1 min-h-0 overflow-auto bg-[#141517] p-3"

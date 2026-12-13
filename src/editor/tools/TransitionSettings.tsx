@@ -6,6 +6,7 @@
 
 import type { StoredClip, TransitionType } from '../../types';
 import { useTranslation } from '../../i18n';
+import { RangeInput } from '../../components/shared/RangeInput';
 
 export interface TransitionOption {
   type: TransitionType;
@@ -61,15 +62,13 @@ export const TransitionSettings = ({
         <span>{t('transition.duration')}</span>
         <span className="text-blue-400">{activeClip.transitionDurationInFrames} kl.</span>
       </label>
-      <input
-        type="range"
+      <RangeInput
         min={minDuration}
         max={maxDuration}
         step="1"
         value={activeClip.transitionDurationInFrames}
         disabled={activeClip.transitionIn === 'none' || !hasPrevious}
         onChange={(event) => onSetTransitionDuration(activeClip.id, parseInt(event.target.value))}
-        className="h-1 w-full cursor-pointer appearance-none rounded-lg bg-[#2a2b30] disabled:opacity-40"
       />
     </div>
   );

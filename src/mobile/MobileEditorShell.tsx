@@ -5,6 +5,7 @@
  */
 
 import { forwardRef, useImperativeHandle, useState, type ReactNode } from 'react';
+import { RangeInput } from '../components/shared/RangeInput';
 import { useTranslation } from '../i18n';
 import {
   AudioLines,
@@ -327,13 +328,11 @@ export const MobileEditorShell = forwardRef<MobileEditorShellHandle, MobileEdito
               <Scissors size={18} />
             </button>
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <input
-                type="range"
+              <RangeInput
                 min={0}
                 max={Math.max(1, totalFrames)}
                 value={Math.min(currentFrame, totalFrames)}
                 onChange={(event) => onSeek(Number(event.target.value))}
-                className="w-full accent-[#2563EB]"
                 aria-label={t('mobile.timelineSlider')}
               />
               <span className="text-center font-mono text-[9px] text-gray-600">

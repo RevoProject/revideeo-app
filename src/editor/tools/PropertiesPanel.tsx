@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { AlignCenter, AlignLeft, AlignRight, Crop, Film, ChevronDown, FileVideo, LayoutGrid, Maximize2, Minimize2, Puzzle, RotateCcw, Trash2, Volume2, X } from 'lucide-react';
 import type { StoredClip, TransitionType } from '../../types';
 import { useTranslation } from '../../i18n';
+import { RangeInput } from '../../components/shared/RangeInput';
 import { ToolsMenu, type ToolView as EditorToolView } from './ToolsMenu';
 import { TransitionSettings } from './TransitionSettings';
 import { EffectsPanel } from './EffectsPanel';
@@ -30,7 +31,7 @@ const Section = ({ title, icon, open, onToggle, visible = true, children }: { ti
 const Slider = ({ label, value, min, max, step = 1, suffix = '', onChange }: { label: string; value: number; min: number; max: number; step?: number; suffix?: string; onChange: (value: number) => void }) => (
   <label className="flex flex-col gap-1.5 text-[11px] text-gray-400">
     <span className="flex items-center justify-between"><span>{label}</span><span className="font-mono text-gray-300">{Number(value.toFixed(2))}{suffix}</span></span>
-    <input type="range" min={min} max={max} step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} />
+    <RangeInput min={min} max={max} step={step} value={value} onChange={(event) => onChange(Number(event.target.value))} />
   </label>
 );
 
