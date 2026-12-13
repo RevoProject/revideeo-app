@@ -8,6 +8,8 @@
 
 Dual-layer persistence: **localStorage** for metadata/settings, **IndexedDB** for binary blobs.
 
+Identical files are stored once (`src/blobStore.ts`). Files that shrink by at least 10% are kept gzip-compressed and restored transparently on read.
+
 ## localStorage Functions
 
 ### `listProjects(): StoredProject[]`
@@ -39,17 +41,26 @@ Retrieves a media blob.
 ### `deleteProjectMedia(projectId): Promise<void>`
 Deletes all media blobs for a project.
 
+### `pruneProjectMedia(projectId, keepSourceIds): Promise<void>`
+Deletes media of a project except the listed sources. Called after a project is saved.
+
+### `compactStorage(): Promise<void>`
+Background maintenance, run 10 seconds after start-up: migrates records written before schema v3, then compresses files.
+
 ### `addRecentExport(exp: RecentExport): Promise<void>`
 Stores a recent export.
 
 ### `listRecentExports(limit = 30): Promise<RecentExport[]>`
-Lists recent exports sorted by creation date.
+Lists recent exports sorted by creation date, without their files.
+
+### `getRecentExportBlob(id): Promise<Blob | null>`
+Loads the file of one export.
 
 ### `deleteRecentExport(id): Promise<void>`
 Deletes a recent export.
 
-### `updateRecentExport(exp): Promise<void>`
-Updates a recent export (e.g., marking as downloaded).
+### `markRecentExportDownloaded(id): Promise<void>`
+Sets the `downloaded` flag of an export.
 
 ## Blob Conversion
 
@@ -117,8 +128,8 @@ Pure-JS SHA-256 (works without `crypto.subtle`).
   "name": "render-project_name",
   "format": "mp4",
   "_format_note": "'mp4' | 'mkv' | 'webm'",
-  "blob": "<Blob>",
-  "_blob_note": "The rendered video file as a Blob",
+  "blobId": "uuid",
+  "_blobId_note": "Key of the file in the 'blobs' store",
   "createdAt": 1700000000000,
   "_createdAt_note": "Unix timestamp in milliseconds",
   "size": 12345678,
@@ -137,5 +148,7 @@ Pure-JS SHA-256 (works without `crypto.subtle`).
 | `revideeo:plugins` | localStorage | `PluginStorageEntry[]` |
 | `revideeo:plugin:global:{pluginId}:{key}` | localStorage | Plugin global data |
 | `revideeo:plugin:project:{pluginId}:{projectId}:{key}` | localStorage | Plugin project data |
-| `{projectId}:{sourceId}` | IndexedDB `media` | `{ key, blob }` |
-| `{id}` | IndexedDB `exports` | `RecentExport` |
+| `{projectId}:{sourceId}` | IndexedDB `media` | `{ key, blobId }` |
+| `{id}` | IndexedDB `exports` | `RecentExport` with `blobId` |
+| `{blobId}` | IndexedDB `blobs` | `{ id, blob }`, possibly gzip-compressed |
+| `{blobId}` | IndexedDB `blobInfo` | `{ id, size, type, encoding }` of the original file |
