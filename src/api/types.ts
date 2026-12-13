@@ -236,6 +236,8 @@ export interface PluginProjectAPI {
   getConfig: () => { resolutionLabel: string; orientation: string; fps: number };
   getTrackCount: () => number;
   getTrackSettings: () => { name: string; locked: boolean; muted: boolean; hidden: boolean; solo?: boolean; collapsed?: boolean }[];
+  /** Index of the track with this name, added on top when missing. Null when no track is free. */
+  ensureTrack: (name: string) => number | null;
   isDirty: () => void;
   markDirty: () => void;
 }

@@ -827,6 +827,23 @@ export default function ReVideeo() {
         getConfig: () => project.config,
         getTrackCount: () => project.trackCount,
         getTrackSettings: () => project.trackSettings,
+        ensureTrack: (name: string) => {
+          const settings = normalizeTrackSettings(project.trackSettings, project.trackCount, t);
+          let index = settings.findIndex((track) => track.name === name);
+          if (index !== -1) return index;
+          if (project.trackCount < getMaxTracks()) {
+            settings.push(...defaultTrackSettings(1, t));
+            index = settings.length - 1;
+          } else {
+            // At the limit an empty track can be taken over instead.
+            index = settings.findLastIndex((_, track) => !clips.some((clip) => clip.trackIndex === track));
+            if (index === -1) return null;
+          }
+          settings[index] = { ...settings[index], name };
+          setProject((previous) => previous && { ...previous, trackCount: settings.length, trackSettings: settings });
+          setDirty(true);
+          return index;
+        },
         isDirty: () => dirty,
         markDirty: () => setDirty(true),
         getCurrentFrame: () => currentFrame,

@@ -110,6 +110,7 @@ export class PluginRegistry {
     getConfig: () => { resolutionLabel: string; orientation: string; fps: number };
     getTrackCount: () => number;
     getTrackSettings: () => { name: string; locked: boolean; muted: boolean; hidden: boolean }[];
+    ensureTrack: (name: string) => number | null;
     isDirty: () => boolean;
     markDirty: () => void;
     getCurrentFrame: () => number;
@@ -226,6 +227,7 @@ export class PluginRegistry {
       getConfig: () => this.projectContext?.getConfig() ?? { resolutionLabel: '720p', orientation: '16:9', fps: 30 },
       getTrackCount: () => this.projectContext?.getTrackCount() ?? 0,
       getTrackSettings: () => this.projectContext?.getTrackSettings() ?? [],
+      ensureTrack: (name) => this.projectContext?.ensureTrack(name) ?? null,
       isDirty: () => this.projectContext?.isDirty() ?? false,
       markDirty: () => this.projectContext?.markDirty(),
     };

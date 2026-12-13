@@ -6,7 +6,9 @@ import enTranslations from '../../src/i18n/en.json';
 import deTranslations from '../../src/i18n/de.json';
 import type { Caption, TranscriptionParams } from './types';
 import { asTranscriptionResult, buildProcessingParams } from './transcription';
-import { segmentsToCaptions, formatTime } from './utils';
+import { arrangeCaptions, segmentsToCaptions, formatTime } from './utils';
+
+const CAPTIONS_TRACK = 'CAPTIONS';
 
 const translations: Record<string, Record<string, string>> = {
   pl: plTranslations,
@@ -36,6 +38,11 @@ const CaptionsTab = ({ context }: { context: PluginContext }) => {
   const [confirmRegen, setConfirmRegen] = React.useState(false);
   const { t } = useTranslation();
 
+  const hasCaptionsOnTimeline = () => {
+    const track = context.project.getTrackSettings().findIndex((settings) => settings.name === CAPTIONS_TRACK);
+    return track !== -1 && context.clips.getAll().some((c) => c.type === 'text' && c.trackIndex === track);
+  };
+
   const handleGenerate = async () => {
     setGenerating(true);
     setError(null);
@@ -46,7 +53,7 @@ const CaptionsTab = ({ context }: { context: PluginContext }) => {
       const media = context.media?.list() ?? [];
       const transcribable = media.filter((m) => m.kind === 'video' || m.kind === 'audio');
       if (transcribable.length === 0) {
-        setError('No video or audio assets found. Import media first.');
+        setError(t('plugin.captions.noMedia'));
         setGenerating(false);
         return;
       }
@@ -57,7 +64,7 @@ const CaptionsTab = ({ context }: { context: PluginContext }) => {
       );
 
       if (targetClips.length === 0) {
-        setError('No video/audio clips found on the timeline.');
+        setError(t('plugin.captions.noClips'));
         setGenerating(false);
         return;
       }
@@ -71,7 +78,7 @@ const CaptionsTab = ({ context }: { context: PluginContext }) => {
       const result = await context.processing?.processMedia(mediaIds, 'transcribe', buildProcessingParams(params));
 
       if (!result) {
-        setError('Transcription unavailable. Check that a render server is configured.');
+        setError(t('plugin.captions.unavailable'));
         setGenerating(false);
         return;
       }
@@ -82,25 +89,33 @@ const CaptionsTab = ({ context }: { context: PluginContext }) => {
         return;
       }
 
-      const tracks = context.project.getTrackSettings();
-      let captionsTrackIndex = tracks.findIndex((t) => t.name === 'CAPTIONS');
-      if (captionsTrackIndex === -1) {
-        captionsTrackIndex = tracks.length;
-      }
+      // One source gives one transcript, however many clips play it.
+      const results = mediaIds.length > 1 && Array.isArray(result.data) ? result.data : [result.data];
+      const resultBySource = new Map(mediaIds.map((id, index) => [id, results[index]]));
 
-      const allCaptions: Caption[] = [];
-      const results = Array.isArray(result.data) ? result.data : [result.data];
-
-      for (let i = 0; i < targetClips.length; i++) {
-        const clip = targetClips[i];
-        const mediaResult = results[i] ?? results[0];
+      // Read the clips again: they may have been moved or trimmed while the server was working.
+      const current = context.clips.getAll().filter((c) => c.type !== 'text' && c.type !== 'image');
+      const found: Caption[] = [];
+      for (const clip of current) {
+        const mediaResult = resultBySource.get(clip.sourceId);
         if (!mediaResult) continue;
-
         const transcription = asTranscriptionResult({ ok: true, processor: 'transcribe', data: mediaResult }, clip.id);
         if (!transcription) continue;
+        found.push(...segmentsToCaptions(transcription.segments, clip.offsetInTimeline, fps, clip, clip.id));
+      }
+      const allCaptions = arrangeCaptions(found);
+      if (allCaptions.length === 0) {
+        setError(t('plugin.captions.noSpeech'));
+        return;
+      }
 
-        const clipCaptions = segmentsToCaptions(transcription.segments, clip.offsetInTimeline, fps);
-        allCaptions.push(...clipCaptions);
+      const captionsTrackIndex = context.project.ensureTrack(CAPTIONS_TRACK);
+      if (captionsTrackIndex === null) {
+        setError(t('plugin.captions.noFreeTrack'));
+        return;
+      }
+      for (const old of context.clips.getAll()) {
+        if (old.type === 'text' && old.trackIndex === captionsTrackIndex) context.clips.remove(old.id);
       }
 
       for (const cap of allCaptions) {
@@ -129,7 +144,7 @@ const CaptionsTab = ({ context }: { context: PluginContext }) => {
 
       setCaptions(allCaptions);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error during transcription');
+      setError(err instanceof Error ? err.message : t('plugin.captions.failed'));
     } finally {
       setGenerating(false);
     }
@@ -182,13 +197,7 @@ const CaptionsTab = ({ context }: { context: PluginContext }) => {
         </div>
       )}
 
-      {captions.length > 0 && (
-        <button onClick={() => setConfirmRegen(true)} className="flex items-center justify-center gap-1.5 rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2 text-[10px] font-semibold text-gray-400 hover:bg-[#2a2b30] hover:text-gray-200 transition-colors sm:text-[11px]">
-          {t('plugin.captions.retryGeneration')}
-        </button>
-      )}
-
-      <button onClick={() => void handleGenerate()} disabled={generating} className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-blue-500 active:bg-blue-400 transition-colors disabled:opacity-50">
+      <button onClick={() => { if (hasCaptionsOnTimeline()) setConfirmRegen(true); else void handleGenerate(); }} disabled={generating} className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-3 py-2.5 text-xs font-bold text-white hover:bg-blue-500 active:bg-blue-400 transition-colors disabled:opacity-50">
         {generating ? t('plugin.captions.generating') : t('plugin.captions.generate')}
       </button>
 
