@@ -414,10 +414,12 @@ export const Timeline = ({
         if (!drag.moved) { drag.moved = true; onBeginEdit(); }
         const delta = Math.round(dx * framesPerPixel);
         if (drag.kind === 'trim-left') {
-          const trimDelta = Math.max(-drag.originalStartFrame, Math.min(drag.originalDuration - 1, delta));
-          onUpdateClipFromDrag(drag.clipId, { offsetInTimeline: Math.max(0, drag.originalOffset + trimDelta), startFrame: drag.originalStartFrame + trimDelta, durationInFrames: drag.originalDuration - trimDelta });
+          const earliest = drag.still ? -drag.originalOffset : -drag.originalStartFrame;
+          const trimDelta = Math.max(earliest, Math.min(drag.originalDuration - 1, delta));
+          onUpdateClipFromDrag(drag.clipId, { offsetInTimeline: Math.max(0, drag.originalOffset + trimDelta), startFrame: Math.max(0, drag.originalStartFrame + trimDelta), durationInFrames: drag.originalDuration - trimDelta });
         } else {
-          onUpdateClipFromDrag(drag.clipId, { durationInFrames: Math.max(1, Math.min(drag.sourceDuration - drag.originalStartFrame, drag.originalDuration + delta)) });
+          const longest = drag.still ? Infinity : drag.sourceDuration - drag.originalStartFrame;
+          onUpdateClipFromDrag(drag.clipId, { durationInFrames: Math.max(1, Math.min(longest, drag.originalDuration + delta)) });
         }
       }
     };
@@ -471,7 +473,7 @@ export const Timeline = ({
     },
     trim: (event, clip, kind, sourceDuration) => {
       event.stopPropagation();
-      dragRef.current = { kind, clipId: clip.id, startX: event.clientX, originalOffset: clip.offsetInTimeline, originalStartFrame: clip.startFrame, originalDuration: clip.durationInFrames, sourceDuration, moved: false };
+      dragRef.current = { kind, still: clip.type === 'text' || clip.type === 'image', clipId: clip.id, startX: event.clientX, originalOffset: clip.offsetInTimeline, originalStartFrame: clip.startFrame, originalDuration: clip.durationInFrames, sourceDuration, moved: false };
     },
     transitionPointerDown: (event, next) => {
       event.stopPropagation();

@@ -697,7 +697,7 @@ export default function ReVideeo() {
       if (track?.hidden) continue;
       if (hasSolo && !track?.solo) continue;
       const asset = assetsById.get(clip.sourceId);
-      const assetDuration = asset?.durationInFrames ?? clip.durationInFrames;
+      const assetDuration = clip.type === 'image' ? clip.durationInFrames : asset?.durationInFrames ?? clip.durationInFrames;
       const clipEnd = clip.offsetInTimeline + Math.min(clip.durationInFrames, assetDuration);
       maxEnd = Math.max(maxEnd, clipEnd);
     }
@@ -2022,7 +2022,7 @@ export default function ReVideeo() {
       const track = project?.trackSettings?.[clip.trackIndex];
       if (track?.hidden) continue;
       const asset = correctedAssets.find((a) => a.sourceId === clip.sourceId);
-      const assetDuration = asset?.durationInFrames ?? clip.durationInFrames;
+      const assetDuration = clip.type === 'image' ? clip.durationInFrames : asset?.durationInFrames ?? clip.durationInFrames;
       const clipEnd = clip.offsetInTimeline + Math.min(clip.durationInFrames, assetDuration);
       correctedContentFrames = Math.max(correctedContentFrames, clipEnd);
     }
