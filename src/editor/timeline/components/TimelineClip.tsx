@@ -7,7 +7,7 @@
 import type { StoredClip, TransitionType } from '../../../types';
 import { Film, Image, Link2, Type, Volume2 } from 'lucide-react';
 import { ClipThumbnailStrip } from './ClipThumbnailStrip';
-import { ClipTrimHandles } from './ClipTrimHandles';
+import { ClipTrimEars, ClipTrimHandles } from './ClipTrimHandles';
 import { ClipFadeHandles } from './ClipFadeHandles';
 import { ClipWaveform } from './ClipWaveform';
 import { TransitionHandle } from './TransitionHandle';
@@ -31,6 +31,7 @@ interface TimelineClipProps {
   trimEnd: number;
   isSelected: boolean;
   locked: boolean;
+  touch?: boolean;
   hasTransition: boolean;
   transitionLeft: string;
   transitionWidth: string;
@@ -64,6 +65,7 @@ export const TimelineClip = ({
   trimEnd,
   isSelected,
   locked,
+  touch = false,
   hasTransition,
   transitionLeft,
   transitionWidth,
@@ -122,9 +124,10 @@ export const TimelineClip = ({
       </div>
       {keyframes?.map((position) => <span key={position} data-keyframe-marker aria-hidden="true" className="pointer-events-none absolute top-px z-[25] h-1.5 w-1.5 -translate-x-1/2 rotate-45 rounded-[1px] border border-black/60 bg-amber-300" style={{ left: `clamp(11px, ${position}%, 100% - 11px)` }} />)}
       <div className={`pointer-events-none absolute inset-0 z-20 rounded-md ring-inset ${isSelected ? 'ring-2 ring-white' : `ring-1 ${kind.edge}`}`} />
-      <ClipTrimHandles disabled={locked} selected={isSelected} onTrimLeftPointerDown={onTrimLeftPointerDown} onTrimRightPointerDown={onTrimRightPointerDown} />
+      <ClipTrimHandles disabled={locked || touch} selected={isSelected} onTrimLeftPointerDown={onTrimLeftPointerDown} onTrimRightPointerDown={onTrimRightPointerDown} />
       <ClipFadeHandles disabled={locked} selected={isSelected} fadeIn={fadeIn} fadeOut={fadeOut} onFadeInPointerDown={onFadeInPointerDown ?? (() => undefined)} onFadeOutPointerDown={onFadeOutPointerDown ?? (() => undefined)} />
     </div>
+    {touch && isSelected && !locked && <ClipTrimEars left={left} width={width} onTrimLeftPointerDown={onTrimLeftPointerDown} onTrimRightPointerDown={onTrimRightPointerDown} />}
     {hasTransition && <TransitionHandle left={transitionLeft} width={transitionWidth} title={transitionTitle} label={transitionLabel} type={transitionType} onPointerDown={onTransitionPointerDown} onDoubleClick={onTransitionDoubleClick} onContextMenu={onTransitionContextMenu} />}
   </>
   );

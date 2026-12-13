@@ -70,6 +70,7 @@ interface TrackClipsProps {
   assetsById: ReadonlyMap<string, TimelineAsset>;
   selectedClipIds: string[];
   locked: boolean;
+  touch: boolean;
   totalFrames: number;
   areaWidth: number;
   withTransitionMenu: boolean;
@@ -79,7 +80,7 @@ interface TrackClipsProps {
 const NO_CLIPS: StoredClip[] = [];
 
 // The clips of one track. Memoised: the playhead moves 30 times a second, the clips do not.
-const TrackClips = memo(({ clips, assetsById, selectedClipIds, locked, totalFrames, areaWidth, withTransitionMenu, actions }: TrackClipsProps) => {
+const TrackClips = memo(({ clips, assetsById, selectedClipIds, locked, touch, totalFrames, areaWidth, withTransitionMenu, actions }: TrackClipsProps) => {
   const { t } = useTranslation();
   const pct = (value: number) => `${(value / totalFrames) * 100}%`;
   const selected = new Set(selectedClipIds);
@@ -100,6 +101,7 @@ const TrackClips = memo(({ clips, assetsById, selectedClipIds, locked, totalFram
         trimEnd={asset ? Math.max(0.001, Math.min(1, (clip.startFrame + clip.durationInFrames) / asset.durationInFrames)) : 1}
         isSelected={selected.has(clip.id)}
         locked={locked}
+        touch={touch}
         hasTransition={Boolean(transition)}
         left={pct(clip.offsetInTimeline)}
         width={pct(clip.durationInFrames)}
@@ -171,9 +173,13 @@ const EDGE_PX = 24;
 const EDGE_STEP_PX = 10;
 /** A finger that moved less than this tapped. */
 const TAP_SLOP_PX = 8;
+/** Empty time after the last clip on a phone, so that its end can be grabbed and pulled further. */
+const TOUCH_TAIL = 1.2;
+/** Room before frame 0 on a phone, for the trim handle of a clip that starts there. */
+const TOUCH_LEAD_PX = 24;
 
 export const Timeline = ({
-  clips, markers, assets, totalFrames, currentFrame, fps, selectedClipIds, selectedTrack, trackCount, trackSettings,
+  clips, markers, assets, totalFrames: endFrame, currentFrame, fps, selectedClipIds, selectedTrack, trackCount, trackSettings,
   playerRef, isPlaying, onSeek, onSelectClip, onSelectClips, onSelectTrack, onSplit, onQuickTransition, onAddTrack,
   onBeginEdit, onUpdateClipFromDrag, onTransitionResize, onTransitionDrop, onSelectTransition, onMediaDrop, onMediaDropOnNewTrack, onClipsDropOnNewTrack,
   onToggleTrackSetting, onRenameTrack, onContextMenuClip, onContextMenuTrack, onContextMenuEmpty, onContextMenuTransition, onClearSelection,
@@ -184,6 +190,11 @@ export const Timeline = ({
   const dragRef = useRef<TimelineDrag | null>(null);
   const pinchingRef = useRef(false);
   const tapRef = useRef<{ x: number; y: number } | null>(null);
+  // The scale stays as it was while a clip is trimmed, or its edge would run away from the finger.
+  const [heldFrames, setHeldFrames] = useState<number | null>(null);
+  const trimRef = useRef({ framesPerPixel: 0, scrollLeft: 0 });
+  // What the timeline spans. Everything that turns pixels into frames uses this.
+  const totalFrames = mobile ? Math.max(endFrame, heldFrames ?? Math.ceil(endFrame * TOUCH_TAIL)) : endFrame;
   const pinchRef = useRef<{ startDist: number; startZoom: number; startAreaWidth: number; playheadViewportX: number } | null>(null);
   const pendingScrollRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -243,14 +254,14 @@ export const Timeline = ({
   }, [totalTrackHeight]);
   const seekFromEvent = (event: React.MouseEvent<HTMLElement> | React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    onSeek(Math.max(0, Math.min(totalFrames, Math.round(((event.clientX - rect.left) / rect.width) * totalFrames))));
+    onSeek(Math.max(0, Math.min(endFrame, Math.round(((event.clientX - rect.left) / rect.width) * totalFrames))));
   };
   const seekFromClientX = useCallback((clientX: number) => {
     const area = areaRef.current;
     if (!area) return;
     const rect = area.getBoundingClientRect();
-    onSeek(Math.max(0, Math.min(totalFrames, Math.round(((clientX - rect.left) / rect.width) * totalFrames))));
-  }, [onSeek, totalFrames]);
+    onSeek(Math.max(0, Math.min(endFrame, Math.round(((clientX - rect.left) / rect.width) * totalFrames))));
+  }, [endFrame, onSeek, totalFrames]);
   const beginPlayheadDrag = (event: React.PointerEvent<HTMLElement>) => {
     event.stopPropagation();
     dragRef.current = { kind: 'playhead', startX: event.clientX, moved: false };
@@ -317,7 +328,7 @@ export const Timeline = ({
     const container = scrollRef.current;
     const area = areaRef.current;
     if (!container || !area) return;
-    const parentWidth = area.parentElement?.clientWidth ?? area.clientWidth;
+    const parentWidth = (area.parentElement?.clientWidth ?? area.clientWidth) - TOUCH_LEAD_PX;
     const areaWidthFor = (z: number) => Math.max(parentWidth, z * parentWidth);
     const startAreaWidth = areaWidthFor(zoomRef.current);
     const playheadContentX = (currentFrame / totalFrames) * startAreaWidth;
@@ -339,7 +350,7 @@ export const Timeline = ({
     const ratio = pinchDistance(event) / (pinchRef.current.startDist || 1);
     const newZoom = Math.max(MIN_ZOOM, Math.min(4, pinchRef.current.startZoom * ratio));
     setZoom(newZoom);
-    const parentWidth = areaRef.current?.parentElement?.clientWidth ?? areaRef.current?.clientWidth ?? 1;
+    const parentWidth = (areaRef.current?.parentElement?.clientWidth ?? areaRef.current?.clientWidth ?? 1) - TOUCH_LEAD_PX;
     const newAreaWidth = Math.max(parentWidth, newZoom * parentWidth);
     pendingScrollRef.current = (currentFrame / totalFrames) * newAreaWidth - pinchRef.current.playheadViewportX;
   };
@@ -376,6 +387,15 @@ export const Timeline = ({
     if (playheadX < leftEdge) scroll.scrollLeft = Math.max(0, playheadX - scroll.clientWidth * 0.3);
     else if (playheadX > rightEdge) scroll.scrollLeft = Math.min(Math.max(0, scroll.scrollWidth - scroll.clientWidth), playheadX - scroll.clientWidth * 0.7);
   }, [currentFrame, timelineZoom, totalFrames]);
+
+  // At the sides the timeline moves along, so that the rest of it can be reached.
+  const scrollAtEdge = useCallback((clientX: number) => {
+    const scroll = scrollRef.current;
+    if (!scroll) return;
+    const view = scroll.getBoundingClientRect();
+    if (clientX > view.right - EDGE_PX) scroll.scrollLeft += EDGE_STEP_PX;
+    else if (clientX < view.left + EDGE_PX) scroll.scrollLeft -= EDGE_STEP_PX;
+  }, []);
 
   useEffect(() => {
     const onMove = (event: PointerEvent) => {
@@ -423,13 +443,7 @@ export const Timeline = ({
         setTransitionDragLabel({ x: event.clientX, y: event.clientY, td });
       } else if (drag.kind === 'playhead') {
         drag.moved = true;
-        // At the sides the timeline moves along, so that the rest of it can be reached.
-        const scroll = scrollRef.current;
-        if (scroll) {
-          const view = scroll.getBoundingClientRect();
-          if (event.clientX > view.right - EDGE_PX) scroll.scrollLeft += EDGE_STEP_PX;
-          else if (event.clientX < view.left + EDGE_PX) scroll.scrollLeft -= EDGE_STEP_PX;
-        }
+        scrollAtEdge(event.clientX);
         seekFromClientX(event.clientX);
       } else if (drag.kind === 'fade-in' || drag.kind === 'fade-out' || drag.kind === 'audio-fade-in' || drag.kind === 'audio-fade-out') {
         if (!drag.moved) { drag.moved = true; onBeginEdit(); }
@@ -440,7 +454,9 @@ export const Timeline = ({
         else onUpdateClipFromDrag(drag.clipId, { audioFadeOutFrames: fadeFrames });
       } else if (drag.kind === 'trim-left' || drag.kind === 'trim-right') {
         if (!drag.moved) { drag.moved = true; onBeginEdit(); }
-        const delta = Math.round(dx * framesPerPixel);
+        if (mobile) scrollAtEdge(event.clientX);
+        const scrolled = (scrollRef.current?.scrollLeft ?? 0) - trimRef.current.scrollLeft;
+        const delta = Math.round((dx + scrolled) * trimRef.current.framesPerPixel);
         if (drag.kind === 'trim-left') {
           const earliest = drag.still ? -drag.originalOffset : -drag.originalStartFrame;
           const trimDelta = Math.max(earliest, Math.min(drag.originalDuration - 1, delta));
@@ -467,6 +483,7 @@ export const Timeline = ({
       if (drag.kind === 'marquee') setSelectionBox(null);
       setSnapGuideFrame(null);
       setTransitionDragLabel(null);
+      setHeldFrames(null);
       dragRef.current = null;
     };
     window.addEventListener('pointermove', onMove);
@@ -474,13 +491,13 @@ export const Timeline = ({
     // A touch that the browser turns into scrolling ends with a cancel instead.
     window.addEventListener('pointercancel', onUp);
     return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); };
-  }, [areaWidth, clips, getSnapFrame, getTrackAtY, newTrackZoneAt, onBeginEdit, onClipDragEnd, onClipsDropOnNewTrack, onSelectClips, onTransitionDrop, onTransitionResize, onUpdateClipFromDrag, seekFromClientX, totalFrames, trackCount, trackLayouts]);
+  }, [areaWidth, clips, getSnapFrame, getTrackAtY, newTrackZoneAt, onBeginEdit, onClipDragEnd, onClipsDropOnNewTrack, onSelectClips, onTransitionDrop, onTransitionResize, onUpdateClipFromDrag, seekFromClientX, totalFrames, trackCount, trackLayouts, mobile, scrollAtEdge]);
 
   // The actions keep one identity, so that tracks are not rebuilt on every frame of playback.
   // They read the current props through this ref.
-  const latest = useRef({ clips, selectedClipIds, trackSettings, onSelectClip, onSelectTrack, onSelectTransition, onOpenProperties, onOpenTransitions, onContextMenuClip, onContextMenuTransition });
+  const latest = useRef({ totalFrames, clips, selectedClipIds, trackSettings, onSelectClip, onSelectTrack, onSelectTransition, onOpenProperties, onOpenTransitions, onContextMenuClip, onContextMenuTransition });
   useLayoutEffect(() => {
-    latest.current = { clips, selectedClipIds, trackSettings, onSelectClip, onSelectTrack, onSelectTransition, onOpenProperties, onOpenTransitions, onContextMenuClip, onContextMenuTransition };
+    latest.current = { totalFrames, clips, selectedClipIds, trackSettings, onSelectClip, onSelectTrack, onSelectTransition, onOpenProperties, onOpenTransitions, onContextMenuClip, onContextMenuTransition };
   });
   const clipActions = useMemo<ClipActions>(() => ({
     contextMenu: (event, clip) => latest.current.onContextMenuClip(event, clip.id),
@@ -503,6 +520,9 @@ export const Timeline = ({
     },
     trim: (event, clip, kind, sourceDuration) => {
       event.stopPropagation();
+      const frames = latest.current.totalFrames;
+      trimRef.current = { framesPerPixel: frames / Math.max(1, areaRef.current?.clientWidth ?? 1), scrollLeft: scrollRef.current?.scrollLeft ?? 0 };
+      setHeldFrames(frames);
       dragRef.current = { kind, still: clip.type === 'text' || clip.type === 'image', clipId: clip.id, startX: event.clientX, originalOffset: clip.offsetInTimeline, originalStartFrame: clip.startFrame, originalDuration: clip.durationInFrames, sourceDuration, moved: false };
     },
     transitionPointerDown: (event, next) => {
@@ -577,7 +597,7 @@ export const Timeline = ({
   return (
     <div className={`${mobile ? 'h-full' : 'shrink-0'} bg-[#18191c] flex flex-col`} style={!mobile && height ? { height } : undefined}>
       {!mobile && (
-        <TimelineControls mobile={mobile} playerRef={playerRef} isPlaying={isPlaying} trackCount={trackCount} maxTracks={getMaxTracks()} currentFrame={currentFrame} totalFrames={totalFrames} fps={fps} onSeek={onSeek} onSplit={onSplit} onAddTrack={onAddTrack} onFitZoom={fitZoom} />
+        <TimelineControls mobile={mobile} playerRef={playerRef} isPlaying={isPlaying} trackCount={trackCount} maxTracks={getMaxTracks()} currentFrame={currentFrame} totalFrames={endFrame} fps={fps} onSeek={onSeek} onSplit={onSplit} onAddTrack={onAddTrack} onFitZoom={fitZoom} />
       )}
       {mobile && <div className="flex shrink-0 items-center gap-2 border-b border-[#222429] bg-[#18191c] px-3 py-1.5"><span className="text-[10px] text-gray-500">Zoom</span><RangeInput min={MIN_ZOOM} max={4} step={0.05} value={timelineZoom} onChange={(event) => setZoom(Number(event.target.value))} aria-label={t('timeline.zoomAria')} /><span className="w-8 text-right font-mono text-[10px] text-gray-500">{timelineZoom.toFixed(1)}x</span></div>}
       <div
@@ -596,7 +616,7 @@ export const Timeline = ({
              <div className="sticky -top-3 z-[45] flex h-8 shrink-0 items-center justify-end bg-[#141517]"><button type="button" onClick={onQuickTransition} title={t('timeline.insertTransition')} className="flex h-8 w-8 items-center justify-center rounded-md bg-[#202124] text-gray-400 transition-colors hover:bg-[#2a2b30] hover:text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><ArrowRightLeft size={14} /></button></div>
             {trackLayouts.map((layout) => <TrackHeader key={layout.trackIndex} trackIndex={layout.trackIndex} height={layout.height} mobile={mobile} showControls={!mobile} settings={trackSettings[layout.trackIndex]} selected={selectedTrack === layout.trackIndex} onSelect={() => onSelectTrack(layout.trackIndex)} onToggle={(key) => onToggleTrackSetting(layout.trackIndex, key)} onRename={(name) => onRenameTrack(layout.trackIndex, name)} onContextMenu={(event) => onContextMenuTrack(event, layout.trackIndex)} />)}
           </div>
-          <div className="relative min-w-0 flex-1">
+          <div className="relative min-w-0 flex-1" style={mobile ? { paddingLeft: TOUCH_LEAD_PX } : undefined}>
             <div ref={rulerRef} className="sticky -top-3 z-[45]">
               {dropZone === 'top' && <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-md border border-dashed border-blue-400 bg-[#16233f] text-[11px] font-semibold text-blue-200">{t('timeline.newTrack')}</div>}
               <TimelineRuler totalFrames={totalFrames} fps={fps} zoom={timelineZoom} scrub={mobile} onPointerDown={mobile ? beginPlayheadDrag : () => onClearSelection()} onDoubleClick={(event) => { seekFromEvent(event); onClearSelection(); }}>
@@ -608,8 +628,8 @@ export const Timeline = ({
             </div>
             <div ref={areaRef} className="relative" style={{ height: totalTrackHeight, minWidth: `${timelineZoom * 100}%`, width: timelineZoom < 1 ? `${timelineZoom * 100}%` : undefined }} onPointerDown={beginMarquee} onPointerUp={endTap} onPointerCancel={() => { tapRef.current = null; }}>
                 <div className="flex flex-col gap-2">
-                 {trackLayouts.map((layout) => <div key={layout.trackIndex} style={{ height: layout.height }} className={`relative overflow-hidden rounded-lg border ${selectedTrack === layout.trackIndex ? 'border-[#34466e] bg-[#1c202c]' : 'border-transparent bg-[#1a1b1f]'}`} onPointerDownCapture={beginFadeDrag} onPointerDown={beginMarquee} onDoubleClick={(event) => { if (event.target !== event.currentTarget) return; seekFromEvent(event); onClearSelection(); }} onContextMenu={(event) => { if (event.target === event.currentTarget) onContextMenuEmpty(event, layout.trackIndex); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }} onDrop={(event) => handleMediaDrop(event, layout.trackIndex)}>
-                  <TrackClips clips={trackClips.get(layout.trackIndex) ?? NO_CLIPS} assetsById={assetsById} selectedClipIds={selectedClipIds} locked={Boolean(trackSettings[layout.trackIndex]?.locked)} totalFrames={totalFrames} areaWidth={areaWidth} withTransitionMenu={Boolean(onContextMenuTransition)} actions={clipActions} />
+                 {trackLayouts.map((layout) => <div key={layout.trackIndex} style={{ height: layout.height }} className={`relative ${mobile ? '' : 'overflow-hidden'} rounded-lg border ${selectedTrack === layout.trackIndex ? 'border-[#34466e] bg-[#1c202c]' : 'border-transparent bg-[#1a1b1f]'}`} onPointerDownCapture={beginFadeDrag} onPointerDown={beginMarquee} onDoubleClick={(event) => { if (event.target !== event.currentTarget) return; seekFromEvent(event); onClearSelection(); }} onContextMenu={(event) => { if (event.target === event.currentTarget) onContextMenuEmpty(event, layout.trackIndex); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }} onDrop={(event) => handleMediaDrop(event, layout.trackIndex)}>
+                  <TrackClips clips={trackClips.get(layout.trackIndex) ?? NO_CLIPS} assetsById={assetsById} selectedClipIds={selectedClipIds} locked={Boolean(trackSettings[layout.trackIndex]?.locked)} touch={mobile} totalFrames={totalFrames} areaWidth={areaWidth} withTransitionMenu={Boolean(onContextMenuTransition)} actions={clipActions} />
                 </div>)}
               </div>
               {markers.map((marker) => <button key={marker.id} type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => onSeek(marker.frame)} title={t('timeline.marker', { frame: String(marker.frame) })} className="absolute top-0 bottom-0 z-20 w-4 -translate-x-1/2" style={{ left: pct(marker.frame) }}><span className="absolute top-0 left-1/2 h-4 w-0.5 -translate-x-1/2 bg-amber-400" /><span className="absolute top-0 left-1/2 -translate-x-1/2 rounded-b bg-amber-400 px-1 text-[9px] font-bold text-black">T</span></button>)}
