@@ -454,12 +454,6 @@ export const exportVideoWithOnda = async (input: VideoExportInput): Promise<Blob
 
     // Pre-prepare all clips for fast frame rendering
     const preparedClips = prepareClips(visible, visualAssets, input.width, input.height);
-
-    await output.start();
-    if (audioSource && audioMix) {
-      await audioSource.add(audioMix);
-      audioSource.close();
-    }
     const keyFrameInterval = Math.max(1, Math.round(input.fps * 2));
     for (let index = 0; index < frameCount; index += 1) {
       checkAborted(input.signal);
