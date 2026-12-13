@@ -22,13 +22,13 @@ interface StartModalProps {
   onNew: () => void;
   onOpenAppSettings: () => void;
   onClose: () => void;
+  serverAvailable: boolean;
   remoteProjects: RemoteProjectSummary[];
-  remoteChecking: boolean;
   remoteError: string | null;
   onOpenRemote: (project: RemoteProjectSummary) => void;
 }
 
-export const StartModal = ({ projects, resolutions, canGoBack, mobile = false, onOpen, onMore, onImport, onNew, onOpenAppSettings, onClose, remoteProjects, remoteChecking, remoteError, onOpenRemote }: StartModalProps) => {
+export const StartModal = ({ projects, resolutions, canGoBack, mobile = false, onOpen, onMore, onImport, onNew, onOpenAppSettings, onClose, serverAvailable, remoteProjects, remoteError, onOpenRemote }: StartModalProps) => {
   const [tab, setTab] = useState<'local' | 'remote'>('local');
   const { t } = useTranslation();
   return (
@@ -38,12 +38,14 @@ export const StartModal = ({ projects, resolutions, canGoBack, mobile = false, o
         <h2 className="text-lg font-bold text-white">{t('start.title')}</h2>
         {canGoBack && <button onClick={onClose} className="text-gray-500"><X size={18} /></button>}
       </div>
-      <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#202124] p-1">
-        <button onClick={() => setTab('local')} className={`rounded-md px-3 py-2 text-xs font-bold ${tab === 'local' ? 'bg-blue-600 text-white' : 'text-gray-400'}`}>{t('start.local')}</button>
-        <button onClick={() => setTab('remote')} className={`flex items-center justify-center gap-1 rounded-md px-3 py-2 text-xs font-bold ${tab === 'remote' ? 'bg-blue-600 text-white' : 'text-gray-400'}`}><Server size={13} /> {t('start.remote')}</button>
-      </div>
-      {tab === 'remote' ? (
-         remoteChecking ? <p className="rounded-lg bg-[#202124] p-3 text-xs text-gray-400">{t('start.checkingRemote')}</p> : remoteError ? <p className="rounded-lg bg-red-600/15 p-3 text-xs text-red-300">{remoteError}</p> : remoteProjects.length ? <div className="flex flex-col gap-2">{remoteProjects.map((remote) => <button key={remote.id} onClick={() => onOpenRemote(remote)} className="flex items-center justify-between gap-3 rounded-lg border border-[#2c2d33] bg-[#202124] px-4 py-3 text-left"><span className="flex min-w-0 items-center gap-3"><Server size={18} className="text-purple-400" /><span className="truncate text-sm font-semibold text-gray-200">{remote.name}<small className="block text-xs text-gray-500">{remote.assets} assetów · zapisano {remote.savedAt ? new Date(remote.savedAt).toLocaleString() : 'brak daty'}</small></span></span><span className="text-xs font-semibold text-blue-400">{t('start.load')}</span></button>)}</div> : <p className="rounded-lg bg-[#202124] p-3 text-xs text-gray-500">{t('start.noRemoteProjects')}</p>
+      {serverAvailable && (
+        <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#202124] p-1">
+          <button onClick={() => setTab('local')} className={`rounded-md px-3 py-2 text-xs font-bold ${tab === 'local' ? 'bg-blue-600 text-white' : 'text-gray-400'}`}>{t('start.local')}</button>
+          <button onClick={() => setTab('remote')} className={`flex items-center justify-center gap-1 rounded-md px-3 py-2 text-xs font-bold ${tab === 'remote' ? 'bg-blue-600 text-white' : 'text-gray-400'}`}><Server size={13} /> {t('start.remote')}</button>
+        </div>
+      )}
+      {serverAvailable && tab === 'remote' ? (
+         remoteError ? <p className="rounded-lg bg-red-600/15 p-3 text-xs text-red-300">{remoteError}</p> : remoteProjects.length ? <div className="flex flex-col gap-2">{remoteProjects.map((remote) => <button key={remote.id} onClick={() => onOpenRemote(remote)} className="flex items-center justify-between gap-3 rounded-lg border border-[#2c2d33] bg-[#202124] px-4 py-3 text-left"><span className="flex min-w-0 items-center gap-3"><Server size={18} className="text-purple-400" /><span className="truncate text-sm font-semibold text-gray-200">{remote.name}<small className="block text-xs text-gray-500">{remote.assets} assetów · zapisano {remote.savedAt ? new Date(remote.savedAt).toLocaleString() : 'brak daty'}</small></span></span><span className="text-xs font-semibold text-blue-400">{t('start.load')}</span></button>)}</div> : <p className="rounded-lg bg-[#202124] p-3 text-xs text-gray-500">{t('start.noRemoteProjects')}</p>
       ) : projects.length ? (
         <div className="flex flex-col gap-2">
           <span className="text-xs font-bold tracking-wider text-gray-400">{t('start.recentProjects')}</span>

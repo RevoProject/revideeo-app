@@ -7,7 +7,7 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import {
   X, Mic, MicOff, Paperclip, ArrowUp, Loader2, ChevronDown, Settings2,
-  Zap, Film, Check, Scissors, Type, Sparkles, Shuffle, Undo2,
+  Zap, Film, Check, Type, Sparkles, Shuffle, Undo2,
   Brain, Cpu, Music, Wand2, RotateCcw, Trash2, Clock, HardDrive,
   FolderOpen, ChevronRight, CircleAlert,
 } from 'lucide-react';
@@ -105,20 +105,6 @@ const getPluginTemplates = (t: (key: string) => string) => [
   { id: 'audience', label: t('juicer.audience'), placeholder: t('juicer.audiencePlaceholder') },
 ];
 
-const defaultChanges: PlanChange[] = [
-  { id: 'silence', icon: <Scissors size={12} className="text-gray-400" />, title: 'Usuń ciszę', description: 'Wykryto 3 fragmenty ciszy (łącznie 4.1s). Zostaną usunięte.', excluded: false },
-  { id: 'select', icon: <Film size={12} className="text-gray-400" />, title: 'Wybierz najlepsze fragmenty', description: 'Przeanalizowano 12.4s materiału. Wybrano 6 segmentów.', excluded: false },
-  { id: 'captions', icon: <Type size={12} className="text-gray-400" />, title: 'Dodaj captions', description: '24 napisów. Styl: bold, 48px, biały z cieniem.', excluded: false },
-  { id: 'animations', icon: <Sparkles size={12} className="text-gray-400" />, title: 'Dodaj animacje wejścia', description: '7 klipów: zoom 1.1→1.0 + slide. Czas: 0.5s każdy.', excluded: false },
-  { id: 'transitions', icon: <Shuffle size={12} className="text-gray-400" />, title: 'Dodaj przejścia', description: '3 przejścia: cross-zoom (15 kl.), fade (10 kl.), wipe (12 kl.).', excluded: false },
-];
-
-const analyzeResults = [
-  { icon: <Check size={14} className="text-green-400" />, text: '4 materiały' },
-  { icon: <Check size={14} className="text-green-400" />, text: '3 ścieżki' },
-  { icon: <Check size={14} className="text-green-400" />, text: '12.4 s materiału' },
-];
-
 const capabilitiesList = [
   { icon: <Check size={14} className="text-green-400" />, text: 'Auto Cut' },
   { icon: <Type size={14} className="text-green-400" />, text: 'Captions' },
@@ -138,10 +124,7 @@ export const JuicerModal = ({
   const [input, setInput] = useState('');
   const [model, setModel] = useState(() => {
     const all = aiProviderRegistry.getEnabledProviders();
-    const servers = all.filter((p) => p.id.startsWith('server-'));
-    if (servers.length > 0) return servers[0].id;
-    const local = all.find((p) => p.id === 'local');
-    return local ? local.id : 'local';
+    return all.find((p) => p.id.startsWith('server-'))?.id ?? '';
   });
   const [showModelPicker, setShowModelPicker] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -151,7 +134,7 @@ export const JuicerModal = ({
   const [isRecording, setIsRecording] = useState(false);
   const [showChanges, setShowChanges] = useState(false);
   const [showAdditional, setShowAdditional] = useState(false);
-  const [changes, setChanges] = useState<PlanChange[]>(defaultChanges);
+  const [changes, setChanges] = useState<PlanChange[]>([]);
   const [aiProgress, setAiProgress] = useState<{ step: string; progress: number } | null>(null);
   const [aiThinking, setAiThinking] = useState(0);
   const [clarificationQuestion, setClarificationQuestion] = useState<string | null>(null);
@@ -169,15 +152,7 @@ export const JuicerModal = ({
   const executeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const planStepsRef = useRef<JuicerOperation[]>([]);
 
-  const allEnabled = aiProviderRegistry.getEnabledProviders();
-  const serverProviders = allEnabled.filter((p) => p.id.startsWith('server-'));
-  const hasServer = serverProviders.length > 0;
-  const localProvider = allEnabled.find((p) => p.id === 'local');
-  const availableProviders = hasServer
-    ? serverProviders
-    : localProvider
-      ? [localProvider]
-      : [];
+  const availableProviders = aiProviderRegistry.getEnabledProviders().filter((p) => p.id.startsWith('server-'));
   const dedupedProviders = availableProviders.filter((p, _i, arr) => {
     if (p.type === 'gemini' && arr.some((q) => q.type === 'gemini' && q.id !== p.id)) {
       return !p.id.startsWith('server-') ? false : true;
@@ -403,7 +378,8 @@ export const JuicerModal = ({
           excluded: !step.required,
         }));
         planStepsRef.current = planResult.steps.map((s) => ({ id: s.id, type: s.type, title: s.title, description: s.description, params: s.params ?? {}, required: s.required }));
-        setChanges(mappedChanges.length > 0 ? mappedChanges : defaultChanges);
+        setChanges(mappedChanges);
+        if (mappedChanges.length === 0) setProviderError(t('juicer.emptyPlan'));
         setAiProgress(null);
       } catch (err) {
         currentProvider.onProgress = null;
@@ -501,6 +477,13 @@ export const JuicerModal = ({
       saveHistoryGlobal(next);
     }
   };
+
+  const summaryFps = projectConfig?.fps ?? 30;
+  const projectSummary = [
+    t('juicer.summaryMedia', { count: assetCount }),
+    t('juicer.summaryTracks', { count: trackCount }),
+    t('juicer.summaryDuration', { seconds: (clips.reduce((end, c) => Math.max(end, c.offsetInTimeline + c.durationInFrames), 0) / summaryFps).toFixed(1) }),
+  ].map((text) => ({ icon: <Check size={14} className="text-green-400" />, text }));
 
   const filteredHistory = history.filter((h) => historyTab === 'all' || h.scope === 'project');
   const activeChanges = changes.filter((c) => !c.excluded);
@@ -685,7 +668,7 @@ export const JuicerModal = ({
                 </div>
               )}
               {!aiProgress && (
-                <div className="flex flex-col gap-2">{analyzeResults.map((item, i) => <div key={i} className="flex items-center gap-2 text-xs text-gray-400">{item.icon}{item.text}</div>)}</div>
+                <div className="flex flex-col gap-2">{projectSummary.map((item, i) => <div key={i} className="flex items-center gap-2 text-xs text-gray-400">{item.icon}{item.text}</div>)}</div>
               )}
               {!aiProgress && (
                 <div className="border-t border-[#2c2d33] pt-4">
@@ -760,7 +743,7 @@ export const JuicerModal = ({
                 </div>
               )}
               <div className="flex justify-end gap-2">
-                <button onClick={() => { setPhase('idle'); setChanges(defaultChanges); setClarificationQuestion(null); setProviderError(null); setAttachedFiles([]); }} className="rounded-lg bg-[#202124] px-4 py-2 text-xs font-semibold text-gray-300 hover:bg-[#2a2b30] transition-colors">
+                <button onClick={() => { setPhase('idle'); setChanges([]); setClarificationQuestion(null); setProviderError(null); setAttachedFiles([]); }} className="rounded-lg bg-[#202124] px-4 py-2 text-xs font-semibold text-gray-300 hover:bg-[#2a2b30] transition-colors">
                   {clarificationQuestion || providerError ? t('juicer.back') : t('juicer.cancel')}
                 </button>
                 {!clarificationQuestion && !providerError && (
@@ -840,7 +823,7 @@ export const JuicerModal = ({
                 {showSettings && (
                   <div className="absolute bottom-full right-0 z-10 mb-2 w-56 overflow-hidden rounded-lg border border-[#3a3d45] bg-[#1F222A] shadow-xl">
                     <div className="border-b border-[#2c2d33] px-3 py-2 text-[10px] font-bold tracking-wider text-gray-500">{t('juicer.settings')}</div>
-                    {[{ l: t('juicer.captionLang'), v: t('juicer.captionLangValue') }, { l: t('juicer.animationStyle'), v: t('juicer.animationStyleValue') }, { l: t('juicer.transitions'), v: 'Auto' }, { l: t('juicer.bgMusic'), v: t('juicer.bgMusicValue') }].map((o) => (
+                    {['juicer.captionLang', 'juicer.animationStyle', 'juicer.transitions', 'juicer.bgMusic'].map((key) => ({ l: t(key), v: t('juicer.comingSoon') })).map((o) => (
                       <div key={o.l} className="flex items-center justify-between px-3 py-2 text-xs hover:bg-[#2a2d34]"><span className="text-gray-400">{o.l}</span><span className="text-gray-200">{o.v}</span></div>
                     ))}
                   </div>

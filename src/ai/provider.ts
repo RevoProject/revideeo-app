@@ -521,7 +521,8 @@ const loadProviders = (): AIProviderConfig[] => {
   try {
     const raw = localStorage.getItem(PROVIDER_STORAGE_KEY);
     if (!raw) return getDefaultProviders();
-    return JSON.parse(raw);
+    // Server providers are registered when their server answers, so stored ones may be long gone.
+    return (JSON.parse(raw) as AIProviderConfig[]).filter((config) => !config.id.startsWith('server-'));
   } catch {
     return getDefaultProviders();
   }

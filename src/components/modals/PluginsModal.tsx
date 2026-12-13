@@ -23,16 +23,18 @@ interface MarketplacePlugin {
   type: 'app' | 'server-plugin' | 'juicer-extension' | 'motion' | 'template';
   permissions: string[];
   tested?: boolean;
+  /** Announced, but there is nothing to install yet. */
+  comingSoon?: boolean;
   dependencies?: { type: string; id: string; version: string; required: boolean }[];
 }
 
 const MARKETPLACE_PLUGINS: MarketplacePlugin[] = [
   { id: 'auto-captions', name: 'Auto Captions', version: '1.2.0', description: 'Automatyczne generowanie napisów za pomocą Whisper AI.', author: 'ReVideeo', type: 'app', permissions: ['clips:write', 'ui:panels'], tested: false, dependencies: [{ type: 'server-plugin', id: 'whisper-runtime', version: '^1.0.0', required: true }] },
   { id: 'whisper-runtime', name: 'Whisper Runtime', version: '1.0.0', description: 'Serwerowy silnik Whisper do transkrypcji audio. Wymaga GPU/CPU.', author: 'ReVideeo', type: 'server-plugin', permissions: ['renderer:read'], tested: false },
-  { id: 'smart-transitions', name: 'Smart Transitions', version: '1.1.0', description: 'AI-powered transitions between clips. Auto-detects scene changes.', author: 'ReVideeo', type: 'app', permissions: ['transitions:register', 'clips:read'], tested: false },
-  { id: 'bg-remover', name: 'AI Background Removal', version: '1.0.0', description: 'Usuwanie tła z materiałów wideo za pomocą AI.', author: 'Community', type: 'app', permissions: ['effects:register', 'clips:read', 'clips:write'], tested: false, dependencies: [{ type: 'server-plugin', id: 'gpu-runtime', version: '^1.0.0', required: true }] },
-  { id: 'gpu-runtime', name: 'GPU Runtime', version: '1.0.0', description: 'Serwerowy runtime GPU do przetwarzania obrazu AI.', author: 'ReVideeo', type: 'server-plugin', permissions: ['renderer:read'], tested: false },
-  { id: 'music-sync', name: 'Music Sync', version: '1.0.0', description: 'Automatyczna synchronizacja montażu z muzyką.', author: 'Community', type: 'juicer-extension', permissions: ['juicer:read', 'timeline:write'], tested: false },
+  { id: 'smart-transitions', comingSoon: true, name: 'Smart Transitions', version: '1.1.0', description: 'AI-powered transitions between clips. Auto-detects scene changes.', author: 'ReVideeo', type: 'app', permissions: ['transitions:register', 'clips:read'], tested: false },
+  { id: 'bg-remover', comingSoon: true, name: 'AI Background Removal', version: '1.0.0', description: 'Usuwanie tła z materiałów wideo za pomocą AI.', author: 'Community', type: 'app', permissions: ['effects:register', 'clips:read', 'clips:write'], tested: false, dependencies: [{ type: 'server-plugin', id: 'gpu-runtime', version: '^1.0.0', required: true }] },
+  { id: 'gpu-runtime', comingSoon: true, name: 'GPU Runtime', version: '1.0.0', description: 'Serwerowy runtime GPU do przetwarzania obrazu AI.', author: 'ReVideeo', type: 'server-plugin', permissions: ['renderer:read'], tested: false },
+  { id: 'music-sync', comingSoon: true, name: 'Music Sync', version: '1.0.0', description: 'Automatyczna synchronizacja montażu z muzyką.', author: 'Community', type: 'juicer-extension', permissions: ['juicer:read', 'timeline:write'], tested: false },
 ];
 
 const sidebarItems: { id: SidebarTab; labelKey: string; icon: React.ReactNode }[] = [
@@ -105,6 +107,9 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
     const interval = setInterval(fetchServerPlugins, 10000);
     return () => clearInterval(interval);
   }, [fetchServerPlugins, spaceRenderServers]);
+
+  const hasServer = spaceRenderServers.length > 0;
+  const visibleTab = activeTab === 'server' && !hasServer ? 'marketplace' : activeTab;
 
   const refreshPlugins = () => setPlugins(pluginRegistry.getAllPlugins());
 
@@ -179,7 +184,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
         } catch { /* ignore */ }
       }
     } else {
-      setInstallStatus((prev) => ({ ...prev, [plugin.id]: 'ready' }));
+      showAlert(t('plugins.error'), t('plugins.installFailed'), 'error');
     }
 
     setInstallingPlugin(null);
@@ -207,8 +212,8 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
         showAlert(t('plugins.invalidFile'), t('plugins.invalidFileDesc'), 'error');
         return;
       }
-      showAlert(t('plugins.loaded'), t('plugins.loadedDesc', { name: manifest.name, version: manifest.version }), 'success');
-      refreshPlugins();
+      // Loading code from a file is not supported yet; claiming success would mislead.
+      showAlert(t('juicer.comingSoon'), t('plugins.loadSoon', { name: manifest.name }), 'info');
     } catch {
       showAlert(t('plugins.error'), t('plugins.loadError'), 'error');
     }
@@ -224,6 +229,8 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
   const filteredMarketplace = MARKETPLACE_PLUGINS.filter((p) => {
     if (search && !p.name.toLowerCase().includes(search.toLowerCase()) && !p.description.toLowerCase().includes(search.toLowerCase())) return false;
     if (marketplaceTypeFilter && p.type !== marketplaceTypeFilter) return false;
+    const needsServer = p.type === 'server-plugin' || p.dependencies?.some((dep) => dep.type === 'server-plugin');
+    if (needsServer && !p.comingSoon && !hasServer) return false;
     if (p.type === 'app' && plugins.some((rp) => rp.manifest.id === p.id)) return false;
     if (p.type === 'server-plugin' && serverPlugins.some((sp) => sp.id === p.id)) return false;
     if (p.type === 'juicer-extension' && plugins.some((rp) => rp.manifest.id === p.id)) return false;
@@ -333,18 +340,18 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
 
         <div className="flex flex-1 flex-col overflow-hidden sm:flex-row">
           <div className="flex shrink-0 gap-1 overflow-x-auto border-b border-[#2c2d33] p-2 sm:w-44 sm:flex-col sm:overflow-x-visible sm:border-b-0 sm:border-r sm:p-3">
-            {sidebarItems.map((item) => (
+            {sidebarItems.filter((item) => item.id !== 'server' || hasServer).map((item) => (
               <button
                 key={item.id}
                 onClick={() => { setActiveTab(item.id); setSearch(''); }}
                 className={`flex items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-colors sm:gap-2.5 sm:py-2.5 ${
-                  activeTab === item.id
+                  visibleTab === item.id
                     ? 'bg-blue-600 text-white'
                     : 'text-gray-400 hover:bg-[#202124] hover:text-gray-200'
                 }`}
               >
                 <div className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md sm:h-7 sm:w-7 ${
-                  activeTab === item.id ? 'bg-blue-500/30' : 'bg-[#202124]'
+                  visibleTab === item.id ? 'bg-blue-500/30' : 'bg-[#202124]'
                 }`}>
                   {item.icon}
                 </div>
@@ -354,7 +361,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
           </div>
 
           <div className="flex flex-1 flex-col overflow-hidden">
-            {activeTab === 'marketplace' && (
+            {visibleTab === 'marketplace' && (
               <>
                 <div className="border-b border-[#2c2d33] p-4">
                   <div className="relative">
@@ -451,9 +458,11 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
                             )}
                             <button
                               onClick={() => installed ? togglePlugin(plugin.id) : handleInstallAppPlugin(plugin)}
-                              disabled={isInstalling}
+                              disabled={isInstalling || plugin.comingSoon}
                               className={`flex items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-[11px] font-bold transition-colors ${
-                                isRejected
+                                plugin.comingSoon
+                                  ? 'cursor-default bg-[#2a2b30] text-gray-500'
+                                  : isRejected
                                   ? 'bg-red-500/20 text-red-400 hover:bg-red-500/30'
                                   : isInstalling
                                     ? 'bg-amber-500/20 text-amber-400'
@@ -462,7 +471,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
                                       : 'bg-blue-600 text-white hover:bg-blue-500'
                               }`}
                             >
-                              {isRejected ? <><X size={12} /> {t('plugins.rejected')}</> : isInstalling ? <><Loader2 size={12} className="animate-spin" /> {t('plugins.pending')}</> : installed ? <><Check size={12} /> {t('plugins.installedLabel')}</> : <><Download size={12} /> {t('plugins.install')}</>}
+                              {plugin.comingSoon ? t('juicer.comingSoon') : isRejected ? <><X size={12} /> {t('plugins.rejected')}</> : isInstalling ? <><Loader2 size={12} className="animate-spin" /> {t('plugins.pending')}</> : installed ? <><Check size={12} /> {t('plugins.installedLabel')}</> : <><Download size={12} /> {t('plugins.install')}</>}
                             </button>
                           </div>
                         );
@@ -473,7 +482,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
               </>
             )}
 
-            {activeTab === 'server' && (
+            {visibleTab === 'server' && (
               <>
                 <div className="border-b border-[#2c2d33] p-4">
                   <div className="relative">
@@ -488,12 +497,6 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
                   </div>
                 </div>
                 <div className="flex-1 overflow-y-auto p-4">
-                  {spaceRenderServers.length === 0 && (
-                    <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-200">
-                      <div className="flex items-center gap-2"><AlertTriangle size={14} /> {t('plugins.serverUnavailable')}</div>
-                      <p className="mt-1 text-[10px] text-amber-300/70">{t('plugins.serverUnavailableDesc')}</p>
-                    </div>
-                  )}
                   {serverPlugins.length === 0 ? (
                     <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
                       <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#202124]">
@@ -529,7 +532,7 @@ export const PluginsModal = ({ onClose }: { onClose: () => void }) => {
               </>
             )}
 
-            {(activeTab === 'installed' || activeTab === 'disabled') && renderInstalledTab()}
+            {(visibleTab === 'installed' || visibleTab === 'disabled') && renderInstalledTab()}
           </div>
         </div>
 

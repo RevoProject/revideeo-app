@@ -41,8 +41,7 @@ export type MobileSheet =
   | { kind: 'tools'; view: ToolView }
   | { kind: 'text' }
   | { kind: 'tracks' }
-  | { kind: 'exports' }
-  | { kind: 'placeholder'; title: string; description: string };
+  | { kind: 'exports' };
 
 export interface MobileEditorShellHandle {
   openSheet: (sheet: MobileSheet) => void;
@@ -154,7 +153,7 @@ export const MobileEditorShell = forwardRef<MobileEditorShellHandle, MobileEdito
       { id: 'media', label: t('mobile.media'), icon: <Film size={18} />, sheet: { kind: 'media' } },
       { id: 'properties', label: t('mobile.properties'), icon: <Settings2 size={18} />, sheet: { kind: 'tools', view: 'properties' } },
       { id: 'transitions', label: t('mobile.transitions'), icon: <Shuffle size={18} />, sheet: { kind: 'tools', view: 'transitions' } },
-      { id: 'filters', label: t('mobile.filters'), icon: <Wand2 size={18} />, sheet: { kind: 'placeholder', title: t('mobile.filters'), description: t('mobile.filtersDesc') } },
+      { id: 'filters', label: t('tools.effects'), icon: <Wand2 size={18} />, sheet: { kind: 'tools', view: 'effects' } },
       { id: 'text', label: t('mobile.text'), icon: <Type size={18} />, sheet: { kind: 'text' } },
       { id: 'audio', label: t('mobile.audioMixer'), icon: <AudioLines size={18} />, sheet: { kind: 'tools', view: 'audio' } },
       { id: 'tracks', label: t('mobile.tracks'), icon: <Film size={18} />, sheet: { kind: 'tracks' } },
@@ -178,10 +177,12 @@ export const MobileEditorShell = forwardRef<MobileEditorShellHandle, MobileEdito
                   ? t('mobile.sheetClipProperties')
                   : sheet.view === 'plugins'
                     ? t('mobile.sheetPlugins')
-                    : t('mobile.sheetTools')
-            : sheet?.kind === 'placeholder'
-              ? sheet.title.toUpperCase()
-              : '';
+                    : sheet.view === 'effects'
+                      ? t('tools.effectsTitle')
+                      : sheet.view === 'animations'
+                        ? t('tools.animationsTitle')
+                        : t('mobile.sheetTools')
+            : '';
 
     const sheetContent: ReactNode = sheet
       ? sheet.kind === 'media'
@@ -192,17 +193,7 @@ export const MobileEditorShell = forwardRef<MobileEditorShellHandle, MobileEdito
           ? tracks
         : sheet.kind === 'exports'
           ? <RecentExportsMenu exports={recentExports} onDownload={onDownloadRecent} onDelete={onDeleteRecent} emptyLabel={t('mobile.noRecentExports')} />
-          : sheet.kind === 'tools'
-            ? renderTools(sheet.view, closeSheet)
-            : (
-              <div className="flex flex-col items-center gap-3 px-6 py-10 text-center">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#2563EB]/15 text-blue-400">
-                  <Wand2 size={22} />
-                </div>
-                <p className="text-sm font-semibold text-gray-200">{sheet.title}</p>
-                <p className="text-xs leading-relaxed text-gray-500">{sheet.description}</p>
-              </div>
-            )
+          : renderTools(sheet.view, closeSheet)
       : null;
 
     return (

@@ -84,6 +84,7 @@ import { SettingsModal as SettingsModalView } from './components/modals/Settings
 import { AppSettingsModal as AppSettingsModalView } from './components/modals/AppSettingsModal';
 import { PluginsModal } from './components/modals/PluginsModal';
 import { JuicerModal, type JuicerSnapshot } from './components/modals/JuicerModal';
+import { syncJuicerProvider } from './ai/juicerServer';
 import { MediaPanel as MediaPanelView } from './editor/media/MediaPanel';
 import { PropertiesPanel as PropertiesPanelView } from './editor/tools/PropertiesPanel';
 import { Header as HeaderView } from './components/layout/Header';
@@ -101,7 +102,6 @@ import { loadBundledPlugins } from './api/pluginLoader';
 import { BrowserFrameProvider } from './frame/browserProvider';
 import { AppMediaProvider } from './media/appMediaProvider';
 import { AppTimelineProvider } from './timeline/appTimelineProvider';
-import { aiProviderRegistry } from './ai';
 import { AlertModalProvider } from './components/shared/AlertModal';
 import { ConfirmModal } from './components/shared/ConfirmModal';
 import { showConfirm } from './components/shared/showConfirm';
@@ -374,21 +374,10 @@ export default function ReVideeo() {
   ].filter((server, index, all) => all.findIndex((item) => item.url === server.url) === index);
   // The servers of the user come before the default one on their own machine.
   const transcriptionServer = useTranscriptionServer([...new Set([...(settings.renderServers ?? []).map((server) => server.url.trim()).filter(Boolean), RENDER_SERVER_BASE_URL])]);
-  const { available: spaceRenderServers, checking: spaceRenderChecking } = useRenderServersStatus(renderServerCandidates, 5000, true, 'space-render');
+  const { available: spaceRenderServers } = useRenderServersStatus(renderServerCandidates, 5000, true, 'space-render');
 
   useEffect(() => {
-    for (const server of spaceRenderServers) {
-      fetch(`${server.url}/api/juicer/status`, { signal: AbortSignal.timeout(3000) })
-        .then((res) => res.json())
-        .then((data: { enabled?: boolean; providerLabel?: string; modelName?: string }) => {
-          if (data.enabled) {
-            aiProviderRegistry.registerServerProvider(server.url, data.providerLabel ?? server.label, data.modelName ?? 'AI');
-          } else {
-            aiProviderRegistry.removeServerProvider(server.url);
-          }
-        })
-        .catch(() => { aiProviderRegistry.removeServerProvider(server.url); });
-    }
+    for (const server of spaceRenderServers) void syncJuicerProvider(server);
   }, [spaceRenderServers]);
   const [remoteProjects, setRemoteProjects] = useState<RemoteProjectSummary[]>([]);
   const [remoteError, setRemoteError] = useState<string | null>(null);
@@ -412,11 +401,22 @@ export default function ReVideeo() {
     return stop;
   }, []);
 
+  const openingJuicerRef = useRef(false);
   const [modal, setModal] = useState<'start' | 'new' | 'settings' | 'app-settings' | 'library' | 'shortcuts' | 'export-film' | 'export-project' | 'replace-asset' | 'plugins' | 'juicer' | null>('start');
   const previousModalRef = useRef<typeof modal>(null);
   const [replacementSourceId, setReplacementSourceId] = useState<string | null>(null);
   const [propertiesOpen, setPropertiesOpen] = useState(false);
   const [toolView, setToolView] = useState<ToolView>('properties');
+
+  // Juicer works on a server only, so without one the user is told what is missing.
+  const openJuicer = async () => {
+    if (openingJuicerRef.current) return;
+    openingJuicerRef.current = true;
+    const states = await Promise.all(renderServerCandidates.map(syncJuicerProvider));
+    openingJuicerRef.current = false;
+    if (states.includes('ready')) setModal('juicer');
+    else showAlert(t('juicer.needsServerTitle'), t(states.includes('disabled') ? 'juicer.aiDisabled' : 'juicer.needsServer'), 'info');
+  };
 
   useEffect(() => {
     const serverUrl = spaceRenderServers[0]?.url;
@@ -889,7 +889,7 @@ export default function ReVideeo() {
     } else {
       pluginRegistry.clearProjectContext();
     }
-  }, [project, clips, currentFrame, dirty, markers, selectedClipIds, seekTo, totalFrames, frameProvider, mediaProvider, timelineProvider, isPlaying, contentFrames, settings, assets, transcriptionServer]);
+  }, [project, clips, currentFrame, dirty, markers, selectedClipIds, seekTo, totalFrames, frameProvider, mediaProvider, timelineProvider, isPlaying, contentFrames, settings, assets, transcriptionServer, t]);
 
   // Prevent page refresh/close with unsaved project
   useEffect(() => {
@@ -2281,7 +2281,7 @@ export default function ReVideeo() {
              saveLabel={projectSource === 'remote' ? t('header.saveToServer') : t('header.save')}
              onSave={() => void (projectSource === 'remote' ? exportProjectToServer() : saveProject())}
             onImport={() => importFileRef.current?.click()}
-            onJuicer={() => setModal('juicer')}
+            onJuicer={() => void openJuicer()}
             onExtensions={() => { previousModalRef.current = modal; setModal('plugins'); }}
             floatingButtons={pluginSnapshot.floatingButtons.map((b) => ({ id: b.id, label: b.label, icon: <span className="text-xs font-bold">{b.icon}</span>, onClick: b.onClick }))}
             bottomBarActions={pluginSnapshot.bottomBar.map((b) => ({ id: b.id, label: b.label, icon: <span className="text-sm font-bold">{b.icon}</span>, onClick: b.onClick }))}
@@ -2373,7 +2373,7 @@ export default function ReVideeo() {
            onExport={handleExportFilm}
            onExportProject={handleExportProject}
            onImport={() => importFileRef.current?.click()}
-           onJuicer={() => setModal('juicer')}
+           onJuicer={() => void openJuicer()}
            onNewProject={goToStart}
           onLogoClick={() => closeProject()}
             onOpenSettings={() => setModal('settings')}
@@ -2676,6 +2676,7 @@ export default function ReVideeo() {
 
       {modal === 'start' && (
         <StartModalView
+          serverAvailable={spaceRenderServers.length > 0}
           projects={library}
           resolutions={RESOLUTIONS}
           canGoBack={project !== null}
@@ -2687,7 +2688,6 @@ export default function ReVideeo() {
            onOpenAppSettings={() => setModal('app-settings')}
            onClose={() => setModal(null)}
            remoteProjects={remoteProjects}
-           remoteChecking={spaceRenderChecking}
            remoteError={remoteError}
            onOpenRemote={(remote) => void openRemoteProject(remote)}
          />
