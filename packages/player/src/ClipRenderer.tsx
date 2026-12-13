@@ -2,6 +2,7 @@ import { useRef, useEffect, useMemo } from 'react';
 import type { PlayerClip, OutgoingTransition } from './types.js';
 import { computeClipStyle } from './clipStyle.js';
 import { mediaRegistry } from './mediaRegistry.js';
+import { previewMixer, type PreviewChannel } from './audio/previewMixer.js';
 import { EffectCanvas } from './EffectCanvas.js';
 import { activeEffects } from './effects/registry.js';
 
@@ -20,6 +21,7 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
   const audioRef = useRef<HTMLAudioElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
 
+  const channelRef = useRef<PreviewChannel | null>(null);
   const seekGenerationRef = useRef(0);
   const lastSyncedGenerationRef = useRef(-1);
 
@@ -30,6 +32,18 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
     mediaRegistry.register(clip.id, el);
     return () => { mediaRegistry.unregister(clip.id); };
   }, [clip.id, clip.type]);
+
+  // Sound goes through the mixer, which is where the track's level, balance and EQ apply.
+  useEffect(() => {
+    const element = videoRef.current ?? audioRef.current;
+    if (!element) return;
+    const channel = previewMixer.attach(element, clip.trackIndex);
+    channelRef.current = channel;
+    return () => {
+      channel?.detach();
+      channelRef.current = null;
+    };
+  }, [clip.id, clip.type, clip.url, clip.trackIndex]);
 
   const imgCallbackRef = (el: HTMLImageElement | null) => {
     imageRef.current = el;
@@ -52,6 +66,17 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
   const volume = muted ? 0 : (clip.volume ?? 1) * audioFadeIn * audioFadeOut;
 
   const desiredTime = (clip.startFrame + frame) / fps;
+
+  useEffect(() => {
+    const element = videoRef.current ?? audioRef.current;
+    if (!element) return;
+    if (channelRef.current) {
+      channelRef.current.setGain(volume);
+      return;
+    }
+    element.volume = Math.max(0, Math.min(1, volume));
+    element.muted = volume === 0;
+  }, [volume, clip.url, clip.trackIndex]);
 
   useEffect(() => {
     seekGenerationRef.current += 1;
@@ -86,7 +111,6 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
     if (!el) return;
     const rate = clip.playbackRate ?? 1;
     if (el.playbackRate !== rate) el.playbackRate = rate;
-    el.volume = Math.max(0, Math.min(1, volume));
     if (playing) {
       if (Math.abs(el.currentTime - desiredTime) > 0.5) {
         el.currentTime = desiredTime;
@@ -96,7 +120,7 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
       el.pause();
       el.currentTime = desiredTime;
     }
-  }, [playing, desiredTime, clip.playbackRate, volume]);
+  }, [playing, desiredTime, clip.playbackRate]);
 
   if (clip.type === 'text') {
     return (
@@ -162,7 +186,6 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
       <video
         ref={videoRef}
         src={clip.url}
-        muted={volume === 0}
         loop={false}
         style={mediaStyle}
         preload="auto"

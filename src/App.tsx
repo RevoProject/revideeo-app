@@ -12,7 +12,7 @@ import React, {
   useState,
 } from 'react';
 import { needsBrowserRender } from './export/videoExporter';
-import { NativePlayer, animateClip, keyframeEdit, type NativePlayerHandle } from '@revideeo/player';
+import { NativePlayer, animateClip, keyframeEdit, hasMixerSettings, type NativePlayerHandle } from '@revideeo/player';
 import {
   ArrowRightLeft,
   ArrowDown,
@@ -88,6 +88,7 @@ import { syncJuicerProvider } from './ai/juicerServer';
 import { MediaPanel as MediaPanelView } from './editor/media/MediaPanel';
 import { PropertiesPanel as PropertiesPanelView } from './editor/tools/PropertiesPanel';
 import { Header as HeaderView } from './components/layout/Header';
+import { AudioMixer } from './editor/tools/AudioMixer';
 import { PreviewTransformOverlay } from './editor/composition/PreviewTransformOverlay';
 import { MobileEditorShell, type MobileEditorShellHandle } from './mobile/MobileEditorShell';
 import { MobileTracksPanel } from './mobile/MobileTracksPanel';
@@ -183,6 +184,9 @@ const normalizeTrackSettings = (settings: TrackSettings[] | undefined, count: nu
     hidden: settings?.[index]?.hidden ?? false,
     solo: settings?.[index]?.solo ?? false,
     collapsed: settings?.[index]?.collapsed ?? false,
+    volume: settings?.[index]?.volume ?? 1,
+    pan: settings?.[index]?.pan ?? 0,
+    eq: settings?.[index]?.eq ?? {},
   }));
 
 const renumberDefaultTrackNames = (settings: TrackSettings[], t: (key: string, params?: Record<string, string>) => string): TrackSettings[] => {
@@ -547,7 +551,7 @@ export default function ReVideeo() {
   };
 
   // Historia undo/redo
-  const historyRef = useRef<{ past: { clips: StoredClip[]; trackCount?: number; trackSettings?: TrackSettings[] }[]; future: { clips: StoredClip[]; trackCount?: number; trackSettings?: TrackSettings[] }[] }>({
+  const historyRef = useRef<{ past: { clips: StoredClip[]; trackCount?: number; trackSettings?: TrackSettings[]; masterVolume?: number }[]; future: { clips: StoredClip[]; trackCount?: number; trackSettings?: TrackSettings[]; masterVolume?: number }[] }>({
     past: [],
     future: [],
   });
@@ -584,6 +588,7 @@ export default function ReVideeo() {
       clips: clipsRef.current,
       trackCount: project?.trackCount,
       trackSettings: project?.trackSettings,
+      masterVolume: project?.config.masterVolume ?? 1,
     });
     if (h.past.length > 100) h.past.shift();
     h.future = [];
@@ -610,10 +615,11 @@ export default function ReVideeo() {
       clips: clipsRef.current,
       trackCount: project?.trackCount,
       trackSettings: project?.trackSettings,
+      masterVolume: project?.config.masterVolume ?? 1,
     });
     setClips(prev.clips);
     if (prev.trackCount !== undefined && prev.trackSettings !== undefined) {
-      setProject((p) => p ? { ...p, trackCount: prev.trackCount!, trackSettings: prev.trackSettings! } : p);
+      setProject((p) => p ? { ...p, trackCount: prev.trackCount!, trackSettings: prev.trackSettings!, config: { ...p.config, masterVolume: prev.masterVolume } } : p);
     }
     setDirty(true);
   }, [project]);
@@ -626,10 +632,11 @@ export default function ReVideeo() {
       clips: clipsRef.current,
       trackCount: project?.trackCount,
       trackSettings: project?.trackSettings,
+      masterVolume: project?.config.masterVolume ?? 1,
     });
     setClips(next.clips);
     if (next.trackCount !== undefined && next.trackSettings !== undefined) {
-      setProject((p) => p ? { ...p, trackCount: next.trackCount!, trackSettings: next.trackSettings! } : p);
+      setProject((p) => p ? { ...p, trackCount: next.trackCount!, trackSettings: next.trackSettings!, config: { ...p.config, masterVolume: next.masterVolume } } : p);
     }
     setDirty(true);
   }, [project]);
@@ -650,13 +657,11 @@ export default function ReVideeo() {
   }, [clips]);
 
   const contentFrames = useMemo(() => {
-    const hasSolo = (project?.trackSettings ?? []).some((track) => track.solo);
     let maxEnd = 0;
     const assetsById = new Map(assets.map((asset) => [asset.sourceId, asset]));
     for (const clip of clips) {
       const track = project?.trackSettings?.[clip.trackIndex];
       if (track?.hidden) continue;
-      if (hasSolo && !track?.solo) continue;
       const asset = assetsById.get(clip.sourceId);
       const assetDuration = clip.type === 'image' ? clip.durationInFrames : asset?.durationInFrames ?? clip.durationInFrames;
       const clipEnd = clip.offsetInTimeline + Math.min(clip.durationInFrames, assetDuration);
@@ -755,7 +760,6 @@ export default function ReVideeo() {
     const hasSolo = normalized.some((track) => track.solo);
     return normalized.map((track) => ({
       ...track,
-      hidden: track.hidden || (hasSolo && !track.solo),
       muted: track.muted || (hasSolo && !track.solo),
     }));
   }, [project?.trackSettings, project?.trackCount, t]);
@@ -2014,6 +2018,7 @@ export default function ReVideeo() {
       clips,
       assets: exportAssets,
       trackSettings: project.trackSettings,
+      masterVolume: project.config.masterVolume,
       width: preset.width,
       height: preset.height,
       fps: FPS,
@@ -2156,7 +2161,7 @@ export default function ReVideeo() {
       const previousFps = normalizeFps(project.config.fps);
       const fpsRatio = nextFps / previousFps;
       const fpsChanged = Math.abs(fpsRatio - 1) > 0.000001;
-      const nextConfig = { ...config, fps: nextFps };
+      const nextConfig = { ...project.config, ...config, fps: nextFps };
       const changed =
         name !== project.name ||
         config.resolutionLabel !== project.config.resolutionLabel ||
@@ -2213,6 +2218,31 @@ export default function ReVideeo() {
     setDirty(true);
   }, [t]);
 
+  const setTrackAudio = useCallback((trackIndex: number, patch: Partial<Pick<TrackSettings, 'volume' | 'pan' | 'eq'>>) => {
+    setProject((prev) => {
+      if (!prev || trackIndex < 0 || trackIndex >= prev.trackCount) return prev;
+      const nextSettings = normalizeTrackSettings(prev.trackSettings, prev.trackCount, t);
+      nextSettings[trackIndex] = { ...nextSettings[trackIndex], ...patch };
+      return { ...prev, trackSettings: nextSettings };
+    });
+    setDirty(true);
+  }, [t]);
+
+  const setMasterVolume = useCallback((masterVolume: number) => {
+    setProject((prev) => prev && { ...prev, config: { ...prev.config, masterVolume } });
+    setDirty(true);
+  }, []);
+
+  const resetMixer = useCallback(() => {
+    beginEdit();
+    setProject((prev) => prev && {
+      ...prev,
+      config: { ...prev.config, masterVolume: 1 },
+      trackSettings: normalizeTrackSettings(prev.trackSettings, prev.trackCount, t).map((track) => ({ ...track, volume: 1, pan: 0, eq: {}, muted: false, solo: false })),
+    });
+    setDirty(true);
+  }, [beginEdit, t]);
+
   const renameTrack = useCallback((trackIndex: number, name: string) => {
     setProject((prev) => {
       if (!prev || trackIndex < 0 || trackIndex >= prev.trackCount) return prev;
@@ -2222,6 +2252,19 @@ export default function ReVideeo() {
     });
     setDirty(true);
   }, [t]);
+
+  const mixer = (
+    <AudioMixer
+      tracks={normalizeTrackSettings(project?.trackSettings, project?.trackCount ?? DEFAULT_TRACKS, t)}
+      masterVolume={project?.config.masterVolume ?? 1}
+      playing={isPlaying}
+      onBeginEdit={beginEdit}
+      onChangeTrack={setTrackAudio}
+      onToggle={toggleTrackSetting}
+      onChangeMaster={setMasterVolume}
+      onReset={resetMixer}
+    />
+  );
 
   if (!appReady) {
     return (
@@ -2301,7 +2344,7 @@ export default function ReVideeo() {
             recentExports={recentExports}
             onDownloadRecent={downloadRecentExport}
             onDeleteRecent={removeRecentExport}
-             preview={<div className="flex h-full items-center justify-center bg-black p-3"><div className={`relative overflow-hidden rounded-lg border border-[#2c2d33] bg-black ${project.config.orientation === '9:16' ? 'aspect-[9/16] h-full max-w-full' : 'aspect-video w-full'}`}><NativePlayer ref={playerRef} clips={clipsForPlayer} trackSettings={trackSettings} compositionWidth={getPreset(project.config.resolutionLabel, project.config.orientation).width} compositionHeight={getPreset(project.config.resolutionLabel, project.config.orientation).height} durationInFrames={totalFrames} fps={FPS} currentFrame={currentFrame} onFrameChange={setCurrentFrame} onPlayStateChange={setIsPlaying} style={{ width: '100%', height: '100%' }} /><PreviewTransformOverlay clip={showTransformOverlay ? shownClip : null}               trackName={trackSettings[activeClip?.trackIndex ?? 0]?.name ?? t('timeline.track', { index: '1' })}
+             preview={<div className="flex h-full items-center justify-center bg-black p-3"><div className={`relative overflow-hidden rounded-lg border border-[#2c2d33] bg-black ${project.config.orientation === '9:16' ? 'aspect-[9/16] h-full max-w-full' : 'aspect-video w-full'}`}><NativePlayer ref={playerRef} clips={clipsForPlayer} trackSettings={trackSettings} masterVolume={project.config.masterVolume} compositionWidth={getPreset(project.config.resolutionLabel, project.config.orientation).width} compositionHeight={getPreset(project.config.resolutionLabel, project.config.orientation).height} durationInFrames={totalFrames} fps={FPS} currentFrame={currentFrame} onFrameChange={setCurrentFrame} onPlayStateChange={setIsPlaying} style={{ width: '100%', height: '100%' }} /><PreviewTransformOverlay clip={showTransformOverlay ? shownClip : null}               trackName={trackSettings[activeClip?.trackIndex ?? 0]?.name ?? t('timeline.track', { index: '1' })}
               compositionWidth={getPreset(project.config.resolutionLabel, project.config.orientation).width}
               compositionHeight={getPreset(project.config.resolutionLabel, project.config.orientation).height} onBeginEdit={beginEdit} onUpdate={(patch) => activeClip && applyClipDrag(activeClip.id, patch)} /></div></div>}
              media={<MediaPanelView mobile assets={assets} loading={mediaImport} selectedTrack={selectedTrack} trackCount={project.trackCount} onSelectTrack={setSelectedTrack} onFilesSelected={handleFilesSelected} onFilesDropped={handleFilesDropped} onPlaceAsset={handlePlaceAsset} onAddText={addTextLayer} onContextMenuAsset={(event, sourceId) => showContextMenu(event, { kind: 'asset', sourceId })} />}
@@ -2325,6 +2368,7 @@ export default function ReVideeo() {
                 isOpen
                 onClose={onClose}
                 view={view}
+                mixer={mixer}
                 onOpenProperties={() => mobileShellRef.current?.openSheet({ kind: 'tools', view: 'properties' })}
                 onOpenTransitions={() => mobileShellRef.current?.openSheet({ kind: 'tools', view: 'transitions' })}
                 onOpenAudio={() => mobileShellRef.current?.openSheet({ kind: 'tools', view: 'audio' })}
@@ -2424,6 +2468,7 @@ export default function ReVideeo() {
               ref={playerRef}
               clips={clipsForPlayer}
               trackSettings={trackSettings}
+              masterVolume={project?.config.masterVolume}
               compositionWidth={project ? getPreset(project.config.resolutionLabel, project.config.orientation).width : 720}
               compositionHeight={project ? getPreset(project.config.resolutionLabel, project.config.orientation).height : 1280}
               durationInFrames={totalFrames}
@@ -2469,6 +2514,7 @@ export default function ReVideeo() {
           isOpen={propertiesOpen}
           onClose={() => setPropertiesOpen(false)}
           view={toolView}
+          mixer={mixer}
           onOpenProperties={() => { setToolView('properties'); setPropertiesOpen(true); }}
           onOpenTransitions={() => { setToolView('transitions'); setPropertiesOpen(true); }}
           onOpenAudio={() => { setToolView('audio'); setPropertiesOpen(true); }}
@@ -2750,7 +2796,7 @@ export default function ReVideeo() {
            fps={FPS}
            servers={settings.renderServers}
            ondaAvailable={isOndaSupported()}
-           usesEffects={clips.some(needsBrowserRender)}
+           usesEffects={clips.some(needsBrowserRender) || hasMixerSettings(trackSettings, project?.config.masterVolume)}
            mobileUnavailable={isMobileDevice && !settings.mobileRenderEnabled}
            defaultName={`render-${serializeName(project?.name ?? '')}`}
           onExport={exportRenderedFilm}

@@ -2,6 +2,8 @@ import { animateClip } from './keyframes.js';
 import { useRef, useEffect, forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import type { NativePlayerProps, NativePlayerHandle, PlayerClip, OutgoingTransition } from './types.js';
 import { ClipRenderer } from './ClipRenderer.js';
+import { trackGain } from './audio/mixer.js';
+import { previewMixer } from './audio/previewMixer.js';
 
 const PREWARM_FRAMES = 30;
 const REPORT_INTERVAL_MS = 60;
@@ -40,6 +42,7 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
     {
       clips,
       trackSettings,
+      masterVolume = 1,
       compositionWidth,
       compositionHeight,
       durationInFrames,
@@ -62,6 +65,10 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
     if (!playingRef.current) {
       frameRef.current = currentFrame;
     }
+
+    useEffect(() => {
+      previewMixer.update(trackSettings, masterVolume);
+    }, [trackSettings, masterVolume]);
 
     const tracks = useMemo(() => groupByTrack(clips), [clips]);
     const mountedClipIds = useMemo(() => getMountedClipIds(clips, displayFrame), [clips, displayFrame]);
@@ -143,6 +150,7 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
             onFrameChange(f);
             onPlayStateChange(false);
           } else {
+            previewMixer.resume();
             playingRef.current = true;
             setPlaying(true);
             lastTimeRef.current = performance.now();
@@ -266,7 +274,7 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
                     <ClipRenderer
                       clip={scaledClip}
                       outgoing={outgoing}
-                      muted={track?.muted ?? false}
+                      muted={trackGain(trackSettings, trackIndex) === 0}
                       frame={localFrame}
                       playing={isActive && playingRef.current}
                       fps={fps}

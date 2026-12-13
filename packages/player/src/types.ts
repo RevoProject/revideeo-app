@@ -1,5 +1,7 @@
 import type { ClipEffect } from './effects/types.js';
 
+import type { TrackAudioSettings } from './audio/mixer.js';
+
 export type ClipType = 'video' | 'text' | 'audio' | 'image';
 
 export type TransitionType =
@@ -58,7 +60,7 @@ export interface PlayerClip {
   readonly transitionDurationInFrames: number;
 }
 
-export interface PlayerTrackSettings {
+export interface PlayerTrackSettings extends TrackAudioSettings {
   readonly name: string;
   readonly locked: boolean;
   readonly muted: boolean;
@@ -75,6 +77,7 @@ export interface NativePlayerHandle {
 export interface NativePlayerProps {
   clips: readonly PlayerClip[];
   trackSettings: readonly PlayerTrackSettings[];
+  masterVolume?: number;
   compositionWidth: number;
   compositionHeight: number;
   durationInFrames: number;

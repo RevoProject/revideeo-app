@@ -4,6 +4,7 @@
  * See LICENSE file in the project root for full license information.
  */
 
+import { hasMixerSettings } from '@revideeo/player';
 import type { StoredClip, TrackSettings } from '../types';
 import { detectTrueVideoDuration } from '../utils/videoDuration';
 
@@ -25,6 +26,7 @@ export interface VideoExportInput {
   clips: StoredClip[];
   assets: ExportAsset[];
   trackSettings: TrackSettings[];
+  masterVolume?: number;
   width: number;
   height: number;
   fps: number;
@@ -80,8 +82,8 @@ export const needsBrowserRender = (clip: StoredClip): boolean =>
 
 export const exportVideo = async (input: VideoExportInput): Promise<Blob> => {
   checkAborted(input.signal);
-  // The render server does not know effects, keyframes or text outlines, so such films are rendered here.
-  if (input.target?.kind === 'onda' || input.clips.some(needsBrowserRender)) {
+  // The render server does not know effects, keyframes, text outlines or the mixer, so such films are rendered here.
+  if (input.target?.kind === 'onda' || input.clips.some(needsBrowserRender) || hasMixerSettings(input.trackSettings, input.masterVolume)) {
     const { exportVideoWithOnda } = await import('./ondaRenderer');
     return exportVideoWithOnda(input);
   }

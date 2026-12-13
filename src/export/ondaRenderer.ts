@@ -22,6 +22,7 @@ import {
   type VideoCodec,
 } from 'mediabunny';
 import { activeEffects, animateClip, effectRegistry, getEffectEngine } from '@revideeo/player';
+import { createTrackBus, trackGain } from '@revideeo/player';
 import type { StoredClip } from '../types';
 import type { VideoExportInput } from './videoExporter';
 
@@ -355,12 +356,24 @@ const drawClip = async (
 
 const mixAudio = async (input: VideoExportInput, rangeStart: number, frameCount: number): Promise<AudioBuffer | null> => {
   const audible = input.clips.filter((clip) => {
-    const track = input.trackSettings[clip.trackIndex];
-    return !track?.hidden && !track?.muted && clip.type !== 'image' && clip.type !== 'text' && (clip.volume ?? 1) > 0;
+    return trackGain(input.trackSettings, clip.trackIndex) > 0 && clip.type !== 'image' && clip.type !== 'text' && (clip.volume ?? 1) > 0;
   });
   if (audible.length === 0) return null;
   const sampleRate = 48_000;
   const context = new OfflineAudioContext(2, Math.ceil(frameCount / input.fps * sampleRate), sampleRate);
+  const master = context.createGain();
+  master.gain.value = input.masterVolume ?? 1;
+  master.connect(context.destination);
+  const buses = new Map<number, ReturnType<typeof createTrackBus>>();
+  const busFor = (index: number) => {
+    let bus = buses.get(index);
+    if (!bus) {
+      bus = createTrackBus(context, master);
+      bus.apply(input.trackSettings[index], trackGain(input.trackSettings, index));
+      buses.set(index, bus);
+    }
+    return bus;
+  };
   const decoded = new Map<string, AudioBuffer | null>();
   const assets = new Map(input.assets.map((asset) => [asset.sourceId, asset.blob]));
   for (const clip of audible) {
@@ -390,7 +403,7 @@ const mixAudio = async (input: VideoExportInput, rangeStart: number, frameCount:
     const gain = context.createGain();
     source.buffer = buffer;
     source.playbackRate.value = rate;
-    source.connect(gain).connect(context.destination);
+    source.connect(gain).connect(busFor(clip.trackIndex).input);
     const volume = clip.volume ?? 1;
     const fadeIn = clip.audioFadeInFrames ?? 0;
     const fadeOut = clip.audioFadeOutFrames ?? 0;

@@ -21,6 +21,8 @@ export interface ProjectConfig {
   resolutionLabel: string;
   orientation: Orientation;
   fps: number;
+  /** Mixer: linear gain of the whole film. */
+  masterVolume?: number;
 }
 
 export interface StoredClip {
@@ -91,6 +93,10 @@ export interface TrackSettings {
   hidden: boolean;
   solo?: boolean;
   collapsed?: boolean;
+  /** Mixer: linear gain, balance (-1 to 1) and EQ in decibels. */
+  volume?: number;
+  pan?: number;
+  eq?: { low?: number; mid?: number; high?: number };
 }
 
 export interface StoredProject {
