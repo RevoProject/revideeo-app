@@ -569,6 +569,8 @@
 
   "release.title": "Co nowego",
   "release.understand": "Rozumiem!",
+  "release.phone.title": "Wygodniej na telefonie",
+  "release.phone.desc": "Duże uchwyty do skracania i wydłużania klipów, marker przeciągany palcem, a suwaki nie zmieniają się podczas przewijania.",
   "release.mixer.title": "Mikser audio",
   "release.mixer.desc": "Głośność, wyciszanie, solo, balans i EQ dla każdej ścieżki oraz master ze wskaźnikami poziomu. Działa też głośność klipów wideo w podglądzie.",
   "release.effects.title": "Efekty wideo",

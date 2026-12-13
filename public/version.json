@@ -1,4 +1,4 @@
 {
-  "version": "0.6.1",
-  "changelog": "Audio mixer with track and master controls, working clip volume and solo, PWA cache v0.6.1."
+  "version": "0.6.2",
+  "changelog": "Easier trimming, scrubbing and sliders on phones."
 }

@@ -569,6 +569,8 @@
 
   "release.title": "What's New",
   "release.understand": "Got it!",
+  "release.phone.title": "Easier on phones",
+  "release.phone.desc": "Large handles to shorten and lengthen clips, a playhead you can drag, and sliders that stay put while you scroll.",
   "release.mixer.title": "Audio mixer",
   "release.mixer.desc": "Level, mute, solo, balance and EQ for every track, plus a master with level meters. Video clip volume now works in the preview too.",
   "release.effects.title": "Video effects",
