@@ -6,7 +6,8 @@
 
 import type { VideoExportFormat, VideoExportInput } from './videoExporter';
 import { RENDER_SERVER_BASE_URL as BASE_URL } from './renderServerConfig';
-import { createProjectPayload, type ExportFile, readProjectPayload } from '../storage';
+import { createProjectFile, readProjectFile } from '../storage';
+import type { ProgressListener } from '../projectFile';
 import type { StoredProject } from '../types';
 import { generateVideoProjectConfig, type ManifestInput, type ManifestClip, type ReVideeoManifest } from '@revideeo/core';
 
@@ -245,11 +246,12 @@ export const exportProjectToRenderServer = async (
   media: Record<string, Blob>,
   serverUrl = BASE_URL,
   remoteProjectId?: string,
+  onProgress?: ProgressListener,
 ): Promise<void> => {
-  const payload = await createProjectPayload(project, media);
+  const body = await createProjectFile(project, media, onProgress);
   const base = serverUrl.replace(/\/$/, '');
   const response = await fetch(`${base}/api/space-render/projects${remoteProjectId ? `/${encodeURIComponent(remoteProjectId)}` : ''}`, {
-    method: remoteProjectId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    method: remoteProjectId ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body,
   });
   if (!response.ok) throw new Error((await response.text().catch(() => '')) || `Serwer zwrócił błąd (${response.status}).`);
 };
@@ -265,5 +267,5 @@ export const listRemoteProjects = async (serverUrl = BASE_URL): Promise<RemotePr
 export const loadRemoteProject = async (id: string, serverUrl = BASE_URL) => {
   const response = await fetch(`${serverUrl.replace(/\/$/, '')}/api/space-render/projects/${encodeURIComponent(id)}`);
   if (!response.ok) throw new Error('Nie udało się wczytać projektu z serwera renderu.');
-  return readProjectPayload((await response.json()) as ExportFile);
+  return readProjectFile(await response.blob());
 };
