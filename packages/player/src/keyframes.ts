@@ -166,3 +166,15 @@ export const keyframeEdit = <T extends Animatable>(clip: T, patch: Partial<T>, l
   if (changed) result.keyframes = keyframes;
   return result;
 };
+
+/** Frames within the clip that have a keyframe of any property, in order. */
+export const keyframeFrames = (clip: Pick<Animatable, 'startFrame' | 'keyframes'> & { durationInFrames: number }): number[] => {
+  const frames = new Set<number>();
+  for (const track of Object.values(clip.keyframes ?? {})) {
+    for (const keyframe of track) {
+      const local = keyframe.at - clip.startFrame;
+      if (local >= 0 && local < clip.durationInFrames) frames.add(local);
+    }
+  }
+  return [...frames].sort((a, b) => a - b);
+};

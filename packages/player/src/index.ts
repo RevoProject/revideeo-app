@@ -17,5 +17,5 @@ export { getEffectEngine, EffectEngine } from './effects/engine.js';
 export { effectRegistry, defaultEffect, activeEffects } from './effects/registry.js';
 export { parseEffect, parseEffectFile, EFFECT_FILE_FORMAT } from './effects/parse.js';
 export type { VideoEffect, EffectParam, ClipEffect } from './effects/types.js';
-export { animateClip, keyframeEdit, propertyValue, setKeyframe, withTrack, valueAt, effectProperty, EASINGS, TRANSFORM_PROPERTIES } from './keyframes.js';
+export { animateClip, keyframeEdit, keyframeFrames, propertyValue, setKeyframe, withTrack, valueAt, effectProperty, EASINGS, TRANSFORM_PROPERTIES } from './keyframes.js';
 export type { Keyframe, Keyframes, Easing, Animatable, TransformProperty } from './keyframes.js';

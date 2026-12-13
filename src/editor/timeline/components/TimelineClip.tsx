@@ -50,6 +50,8 @@ interface TimelineClipProps {
   onTransitionPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
   onTransitionDoubleClick: (event: React.MouseEvent<HTMLDivElement>) => void;
   onTransitionContextMenu?: (event: React.MouseEvent<HTMLDivElement>) => void;
+  /** Positions of keyframes, in percent of the clip width. */
+  keyframes?: number[];
 }
 
 export const TimelineClip = ({
@@ -81,6 +83,7 @@ export const TimelineClip = ({
   onTransitionPointerDown,
   onTransitionDoubleClick,
   onTransitionContextMenu,
+  keyframes,
 }: TimelineClipProps) => {
   const { t } = useTranslation();
   const kind = KINDS[clip.type ?? 'video'];
@@ -117,6 +120,7 @@ export const TimelineClip = ({
           </svg>
         )}
       </div>
+      {keyframes?.map((position) => <span key={position} data-keyframe-marker aria-hidden="true" className="pointer-events-none absolute bottom-[3px] z-[25] h-[7px] w-[7px] -translate-x-1/2 rotate-45 rounded-[1px] border border-black/60 bg-amber-300" style={{ left: `clamp(11px, ${position}%, 100% - 11px)` }} />)}
       <div className={`pointer-events-none absolute inset-0 z-20 rounded-md ring-inset ${isSelected ? 'ring-2 ring-white' : `ring-1 ${kind.edge}`}`} />
       <ClipTrimHandles disabled={locked} selected={isSelected} onTrimLeftPointerDown={onTrimLeftPointerDown} onTrimRightPointerDown={onTrimRightPointerDown} />
       <ClipFadeHandles disabled={locked} selected={isSelected} fadeIn={fadeIn} fadeOut={fadeOut} onFadeInPointerDown={onFadeInPointerDown ?? (() => undefined)} onFadeOutPointerDown={onFadeOutPointerDown ?? (() => undefined)} />

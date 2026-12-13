@@ -8,6 +8,7 @@ import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, 
 import type { NativePlayerHandle } from '@revideeo/player';
 import { ArrowRightLeft } from 'lucide-react';
 import type { StoredClip, TimelineMarker, TrackSettings } from '../../types';
+import { keyframeFrames } from '@revideeo/player';
 import { RangeInput } from '../../components/shared/RangeInput';
 import { useTranslation } from '../../i18n';
 import { getMaxTracks } from '../../capabilities';
@@ -116,6 +117,7 @@ const TrackClips = memo(({ clips, assetsById, selectedClipIds, locked, totalFram
         onTransitionPointerDown={(event) => { if (transition) actions.transitionPointerDown(event, transition); }}
         onTransitionDoubleClick={(event) => { if (transition) actions.transitionDoubleClick(event, transition); }}
         onTransitionContextMenu={withTransitionMenu && transition ? (event) => actions.transitionContextMenu(event, transition) : undefined}
+        keyframes={clip.keyframes ? keyframeFrames(clip).map((local) => (local / clip.durationInFrames) * 100) : undefined}
       />
     );
   });
@@ -566,6 +568,9 @@ export const Timeline = ({
             <div ref={rulerRef} className="sticky -top-3 z-[45]">
               {dropZone === 'top' && <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-md border border-dashed border-blue-400 bg-[#16233f] text-[11px] font-semibold text-blue-200">{t('timeline.newTrack')}</div>}
               <TimelineRuler totalFrames={totalFrames} fps={fps} zoom={timelineZoom} onPointerDown={() => onClearSelection()} onDoubleClick={(event) => { seekFromEvent(event); onClearSelection(); }}>
+                {clips.filter((clip) => clip.keyframes && selectedClipIds.includes(clip.id)).flatMap((clip) => keyframeFrames(clip).map((local) => (
+                  <button key={`${clip.id}:${local}`} type="button" aria-label={t('timeline.keyframeAt', { frame: String(clip.offsetInTimeline + local) })} title={t('timeline.keyframeAt', { frame: String(clip.offsetInTimeline + local) })} onPointerDown={(event) => { event.stopPropagation(); onSeek(clip.offsetInTimeline + local); }} onDoubleClick={(event) => event.stopPropagation()} className="absolute bottom-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-pointer items-center justify-center" style={{ left: pct(clip.offsetInTimeline + local) }}><span className="h-[7px] w-[7px] rotate-45 rounded-[1px] bg-amber-300" /></button>
+                )))}
                 <button type="button" aria-label={t('timeline.playhead')} onPointerDown={(event) => { event.stopPropagation(); dragRef.current = { kind: 'playhead', startX: event.clientX, moved: false }; seekFromClientX(event.clientX); }} className="absolute bottom-0 z-10 flex h-6 w-5 -translate-x-1/2 cursor-ew-resize items-end justify-center" style={{ left: pct(currentFrame) }}><span className="h-4 w-[13px] bg-[#ff5a5f] [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" /></button>
               </TimelineRuler>
             </div>

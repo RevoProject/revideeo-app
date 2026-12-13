@@ -1709,6 +1709,8 @@ export default function ReVideeo() {
         return;
       }
       if (isTextField) return;
+      // A focused keyframe moves and deletes itself with these keys.
+      if (target?.closest?.('[data-own-keys]') && ['Delete', 'Backspace', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -2351,6 +2353,7 @@ export default function ReVideeo() {
                 mobile
                  activeClip={shownClip}
            playheadFrame={activeLocalFrame}
+           composition={getPreset(project?.config.resolutionLabel ?? '720p', project?.config.orientation ?? '16:9')}
            onSeek={seekTo}
                  asset={activeAsset ? { name: activeAsset.name } : undefined}
                  clipIndex={activeClipIndex}
@@ -2494,6 +2497,7 @@ export default function ReVideeo() {
         <PropertiesPanelView
            activeClip={shownClip}
            playheadFrame={activeLocalFrame}
+           composition={getPreset(project?.config.resolutionLabel ?? '720p', project?.config.orientation ?? '16:9')}
            onSeek={seekTo}
            asset={activeAsset ? { name: activeAsset.name } : undefined}
            clipIndex={activeClipIndex}
