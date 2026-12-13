@@ -4,7 +4,7 @@
  * See LICENSE file in the project root for full license information.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { NativePlayerHandle } from '@revideeo/player';
 import { ArrowRightLeft } from 'lucide-react';
 import type { StoredClip, TimelineMarker, TrackSettings } from '../../types';
@@ -44,10 +44,81 @@ const canMoveToNewTrack = (drag: TimelineDrag): boolean => drag.kind === 'clip' 
 
 const groupByTrack = (clips: StoredClip[]): Map<number, StoredClip[]> => {
   const grouped = new Map<number, StoredClip[]>();
-  clips.forEach((clip) => grouped.set(clip.trackIndex, [...(grouped.get(clip.trackIndex) ?? []), clip]));
+  for (const clip of clips) {
+    const track = grouped.get(clip.trackIndex);
+    if (track) track.push(clip);
+    else grouped.set(clip.trackIndex, [clip]);
+  }
   grouped.forEach((trackClips) => trackClips.sort((a, b) => a.offsetInTimeline - b.offsetInTimeline));
   return grouped;
 };
+
+interface ClipActions {
+  contextMenu: (event: React.MouseEvent, clip: StoredClip) => void;
+  doubleClick: (event: React.MouseEvent, clip: StoredClip) => void;
+  pointerDown: (event: React.PointerEvent, clip: StoredClip) => void;
+  trim: (event: React.PointerEvent, clip: StoredClip, kind: 'trim-left' | 'trim-right', sourceDuration: number) => void;
+  transitionPointerDown: (event: React.PointerEvent, next: StoredClip) => void;
+  transitionDoubleClick: (event: React.MouseEvent, next: StoredClip) => void;
+  transitionContextMenu: (event: React.MouseEvent, next: StoredClip) => void;
+}
+
+interface TrackClipsProps {
+  clips: StoredClip[];
+  assetsById: ReadonlyMap<string, TimelineAsset>;
+  selectedClipIds: string[];
+  locked: boolean;
+  totalFrames: number;
+  areaWidth: number;
+  withTransitionMenu: boolean;
+  actions: ClipActions;
+}
+
+const NO_CLIPS: StoredClip[] = [];
+
+// The clips of one track. Memoised: the playhead moves 30 times a second, the clips do not.
+const TrackClips = memo(({ clips, assetsById, selectedClipIds, locked, totalFrames, areaWidth, withTransitionMenu, actions }: TrackClipsProps) => {
+  const { t } = useTranslation();
+  const pct = (value: number) => `${(value / totalFrames) * 100}%`;
+  const selected = new Set(selectedClipIds);
+  return clips.map((clip, index) => {
+    const next = clips[index + 1];
+    const transition = next && next.transitionIn !== 'none' ? next : undefined;
+    const asset = assetsById.get(clip.sourceId);
+    const sourceDuration = asset?.durationInFrames ?? clip.startFrame + clip.durationInFrames;
+    return (
+      <TimelineClip
+        key={clip.id}
+        clip={clip}
+        index={index}
+        assetName={asset?.name ?? t('media.videoDefault')}
+        thumbnails={asset?.thumbnails ?? []}
+        showName={areaWidth > 0 && (clip.durationInFrames / totalFrames) * areaWidth > 56}
+        trimStart={asset ? Math.max(0, Math.min(1, clip.startFrame / asset.durationInFrames)) : 0}
+        trimEnd={asset ? Math.max(0.001, Math.min(1, (clip.startFrame + clip.durationInFrames) / asset.durationInFrames)) : 1}
+        isSelected={selected.has(clip.id)}
+        locked={locked}
+        hasTransition={Boolean(transition)}
+        left={pct(clip.offsetInTimeline)}
+        width={pct(clip.durationInFrames)}
+        transitionLeft={pct(clip.offsetInTimeline + clip.durationInFrames - (transition?.transitionDurationInFrames ?? 0))}
+        transitionWidth={pct(transition?.transitionDurationInFrames ?? 0)}
+        transitionType={transition?.transitionIn}
+        transitionTitle={transition ? t('timeline.transitionHint', { name: TRANSITION_NAMES[transition.transitionIn] ?? '', frames: transition.transitionDurationInFrames }) : ''}
+        transitionLabel={transition ? `${TRANSITION_NAMES[transition.transitionIn]} ${transition.transitionDurationInFrames} ${t('timeline.framesShort')}` : undefined}
+        onContextMenu={(event) => actions.contextMenu(event, clip)}
+        onDoubleClick={(event) => actions.doubleClick(event, clip)}
+        onPointerDown={(event) => actions.pointerDown(event, clip)}
+        onClick={(event) => event.stopPropagation()}
+        onTrimLeftPointerDown={(event) => actions.trim(event, clip, 'trim-left', sourceDuration)}
+        onTrimRightPointerDown={(event) => actions.trim(event, clip, 'trim-right', sourceDuration)}
+        onTransitionPointerDown={(event) => { if (transition) actions.transitionPointerDown(event, transition); }}
+        onTransitionDoubleClick={(event) => { if (transition) actions.transitionDoubleClick(event, transition); }}
+        onTransitionContextMenu={withTransitionMenu && transition ? (event) => actions.transitionContextMenu(event, transition) : undefined}
+      />
+    );
+  });
+});
 
 interface TimelineProps {
   clips: StoredClip[];
@@ -119,7 +190,8 @@ export const Timeline = ({
   const [snapGuideFrame, setSnapGuideFrame] = useState<number | null>(null);
   const trackClips = useMemo(() => groupByTrack(clips), [clips]);
   // Render the highest layer at the top while keeping Track 1 at the bottom.
-  const tracks = Array.from({ length: trackCount }, (_, index) => trackCount - 1 - index);
+  const tracks = useMemo(() => Array.from({ length: trackCount }, (_, index) => trackCount - 1 - index), [trackCount]);
+  const assetsById = useMemo(() => new Map(assets.map((asset) => [asset.sourceId, asset])), [assets]);
   const defaultRowHeight = mobile ? MOBILE_ROW_H : ROW_H;
   const compactRowHeight = mobile ? MOBILE_COMPACT_ROW_H : COMPACT_ROW_H;
   const trackLayouts = useMemo(() => {
@@ -369,6 +441,53 @@ export const Timeline = ({
     return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
   }, [areaWidth, clips, getSnapFrame, getTrackAtY, newTrackZoneAt, onBeginEdit, onClipDragEnd, onClipsDropOnNewTrack, onSelectClips, onTransitionDrop, onTransitionResize, onUpdateClipFromDrag, seekFromClientX, totalFrames, trackCount, trackLayouts]);
 
+  // The actions keep one identity, so that tracks are not rebuilt on every frame of playback.
+  // They read the current props through this ref.
+  const latest = useRef({ clips, selectedClipIds, trackSettings, onSelectClip, onSelectTrack, onSelectTransition, onOpenProperties, onOpenTransitions, onContextMenuClip, onContextMenuTransition });
+  useLayoutEffect(() => {
+    latest.current = { clips, selectedClipIds, trackSettings, onSelectClip, onSelectTrack, onSelectTransition, onOpenProperties, onOpenTransitions, onContextMenuClip, onContextMenuTransition };
+  });
+  const clipActions = useMemo<ClipActions>(() => ({
+    contextMenu: (event, clip) => latest.current.onContextMenuClip(event, clip.id),
+    doubleClick: (event, clip) => {
+      event.stopPropagation();
+      latest.current.onSelectClip(clip.id);
+      latest.current.onSelectTrack(clip.trackIndex);
+      latest.current.onOpenProperties();
+    },
+    pointerDown: (event, clip) => {
+      event.stopPropagation();
+      if (event.button !== 0) return;
+      const { clips: all, selectedClipIds: selected, trackSettings: settings, onSelectClip: select, onSelectTrack: selectTrack } = latest.current;
+      select(clip.id, event.ctrlKey || event.metaKey);
+      selectTrack(clip.trackIndex);
+      if (settings[clip.trackIndex]?.locked) return;
+      const movingIds = selected.includes(clip.id) ? selected : clip.groupId ? all.filter((item) => item.groupId === clip.groupId).map((item) => item.id) : [clip.id];
+      const byId = new Map(all.map((item) => [item.id, item]));
+      dragRef.current = { kind: 'clip', clipId: clip.id, clipIds: movingIds, originals: movingIds.map((id) => { const original = byId.get(id); return { id, offset: original?.offsetInTimeline ?? clip.offsetInTimeline, track: original?.trackIndex ?? clip.trackIndex }; }), startX: event.clientX, startY: event.clientY, originalTrack: clip.trackIndex, moved: false };
+    },
+    trim: (event, clip, kind, sourceDuration) => {
+      event.stopPropagation();
+      dragRef.current = { kind, clipId: clip.id, startX: event.clientX, originalOffset: clip.offsetInTimeline, originalStartFrame: clip.startFrame, originalDuration: clip.durationInFrames, sourceDuration, moved: false };
+    },
+    transitionPointerDown: (event, next) => {
+      event.stopPropagation();
+      latest.current.onSelectTransition(next.id, next.trackIndex);
+      if (latest.current.trackSettings[next.trackIndex]?.locked) return;
+      dragRef.current = { kind: 'transition', clipId: next.id, startX: event.clientX, startY: event.clientY, originalTd: next.transitionDurationInFrames, moved: false };
+    },
+    transitionDoubleClick: (event, next) => {
+      event.stopPropagation();
+      latest.current.onSelectTransition(next.id, next.trackIndex);
+      latest.current.onOpenTransitions();
+    },
+    transitionContextMenu: (event, next) => {
+      event.preventDefault();
+      event.stopPropagation();
+      latest.current.onContextMenuTransition?.(event, next.id, next.trackIndex);
+    },
+  }), []);
+
   const handleMediaDrop = (event: React.DragEvent, trackIndex: number) => {
     event.preventDefault();
     if (trackSettings[trackIndex]?.locked) return;
@@ -452,13 +571,7 @@ export const Timeline = ({
             <div ref={areaRef} className="relative" style={{ height: totalTrackHeight, minWidth: mobile ? undefined : `${timelineZoom * 100}%`, width: mobile && timelineZoom < 1 ? `${timelineZoom * 100}%` : undefined }} onPointerDown={beginMarquee}>
                 <div className="flex flex-col gap-2">
                  {trackLayouts.map((layout) => <div key={layout.trackIndex} style={{ height: layout.height }} className={`relative overflow-hidden rounded-lg border ${selectedTrack === layout.trackIndex ? 'border-[#34466e] bg-[#1c202c]' : 'border-transparent bg-[#1a1b1f]'}`} onPointerDownCapture={beginFadeDrag} onPointerDown={beginMarquee} onDoubleClick={(event) => { if (event.target !== event.currentTarget) return; seekFromEvent(event); onClearSelection(); }} onContextMenu={(event) => { if (event.target === event.currentTarget) onContextMenuEmpty(event, layout.trackIndex); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }} onDrop={(event) => handleMediaDrop(event, layout.trackIndex)}>
-                  {(trackClips.get(layout.trackIndex) ?? []).map((clip, index) => {
-                    const next = (trackClips.get(layout.trackIndex) ?? [])[index + 1];
-                    const asset = assets.find((item) => item.sourceId === clip.sourceId);
-                    const clipWidthPx = (clip.durationInFrames / totalFrames) * areaWidth;
-                    const showName = areaWidth > 0 && clipWidthPx > 56;
-                    return <TimelineClip key={clip.id} clip={clip} index={index} assetName={asset?.name ?? t('media.videoDefault')} thumbnails={asset?.thumbnails ?? []} showName={showName} trimStart={asset ? Math.max(0, Math.min(1, clip.startFrame / asset.durationInFrames)) : 0} trimEnd={asset ? Math.max(0.001, Math.min(1, (clip.startFrame + clip.durationInFrames) / asset.durationInFrames)) : 1} isSelected={selectedClipIds.includes(clip.id)} locked={Boolean(trackSettings[clip.trackIndex]?.locked)} hasTransition={Boolean(next && next.transitionIn !== 'none')} left={pct(clip.offsetInTimeline)} width={pct(clip.durationInFrames)} transitionLeft={pct(clip.offsetInTimeline + clip.durationInFrames - (next?.transitionDurationInFrames ?? 0))} transitionWidth={pct(next?.transitionDurationInFrames ?? 0)} transitionType={next?.transitionIn} transitionTitle={next ? t('timeline.transitionHint', { name: TRANSITION_NAMES[next.transitionIn] ?? '', frames: next.transitionDurationInFrames }) : ''} transitionLabel={next && next.transitionIn !== 'none' ? `${TRANSITION_NAMES[next.transitionIn]} ${next.transitionDurationInFrames} ${t('timeline.framesShort')}` : undefined} onContextMenu={(event) => onContextMenuClip(event, clip.id)} onDoubleClick={(event) => { event.stopPropagation(); onSelectClip(clip.id); onSelectTrack(clip.trackIndex); onOpenProperties(); }} onPointerDown={(event) => { event.stopPropagation(); if (event.button !== 0) return; onSelectClip(clip.id, event.ctrlKey || event.metaKey); onSelectTrack(clip.trackIndex); if (trackSettings[clip.trackIndex]?.locked) return; const movingIds = selectedClipIds.includes(clip.id) ? selectedClipIds : clip.groupId ? clips.filter((item) => item.groupId === clip.groupId).map((item) => item.id) : [clip.id]; dragRef.current = { kind: 'clip', clipId: clip.id, clipIds: movingIds, originals: movingIds.map((id) => { const original = clips.find((item) => item.id === id); return { id, offset: original?.offsetInTimeline ?? clip.offsetInTimeline, track: original?.trackIndex ?? clip.trackIndex }; }), startX: event.clientX, startY: event.clientY, originalTrack: clip.trackIndex, moved: false }; }} onClick={(event) => event.stopPropagation()} onTrimLeftPointerDown={(event) => { event.stopPropagation(); dragRef.current = { kind: 'trim-left', clipId: clip.id, startX: event.clientX, originalOffset: clip.offsetInTimeline, originalStartFrame: clip.startFrame, originalDuration: clip.durationInFrames, sourceDuration: asset?.durationInFrames ?? clip.startFrame + clip.durationInFrames, moved: false }; }} onTrimRightPointerDown={(event) => { event.stopPropagation(); dragRef.current = { kind: 'trim-right', clipId: clip.id, startX: event.clientX, originalOffset: clip.offsetInTimeline, originalStartFrame: clip.startFrame, originalDuration: clip.durationInFrames, sourceDuration: asset?.durationInFrames ?? clip.startFrame + clip.durationInFrames, moved: false }; }} onTransitionPointerDown={(event) => { event.stopPropagation(); if (!next) return; onSelectTransition(next.id, next.trackIndex); if (trackSettings[next.trackIndex]?.locked) return; dragRef.current = { kind: 'transition', clipId: next.id, startX: event.clientX, startY: event.clientY, originalTd: next.transitionDurationInFrames, moved: false }; }} onTransitionDoubleClick={(event) => { event.stopPropagation(); if (next) { onSelectTransition(next.id, next.trackIndex); onOpenTransitions(); } }} onTransitionContextMenu={onContextMenuTransition ? (event) => { event.preventDefault(); event.stopPropagation(); onContextMenuTransition(event, next.id, next.trackIndex); } : undefined} />;
-                  })}
+                  <TrackClips clips={trackClips.get(layout.trackIndex) ?? NO_CLIPS} assetsById={assetsById} selectedClipIds={selectedClipIds} locked={Boolean(trackSettings[layout.trackIndex]?.locked)} totalFrames={totalFrames} areaWidth={areaWidth} withTransitionMenu={Boolean(onContextMenuTransition)} actions={clipActions} />
                 </div>)}
               </div>
               {markers.map((marker) => <button key={marker.id} type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => onSeek(marker.frame)} title={t('timeline.marker', { frame: String(marker.frame) })} className="absolute top-0 bottom-0 z-20 w-4 -translate-x-1/2" style={{ left: pct(marker.frame) }}><span className="absolute top-0 left-1/2 h-4 w-0.5 -translate-x-1/2 bg-amber-400" /><span className="absolute top-0 left-1/2 -translate-x-1/2 rounded-b bg-amber-400 px-1 text-[9px] font-bold text-black">T</span></button>)}

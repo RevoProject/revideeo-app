@@ -82,7 +82,7 @@ export const I18nProvider = ({ children, defaultLang }: { children: ReactNode; d
     let value = translations[lang]?.[key] ?? translations.en[key] ?? translations.pl[key] ?? key;
     if (vars) {
       for (const [k, v] of Object.entries(vars)) {
-        value = value.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+        value = value.replaceAll(`{${k}}`, () => String(v));
       }
     }
     return value;

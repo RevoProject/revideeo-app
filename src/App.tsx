@@ -559,6 +559,8 @@ export default function ReVideeo() {
   }, []);
   const [loading, setLoading] = useState<{ progress: number; label: string } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+  // Bumped to re-read the project list after a project is deleted from it.
+  const [, setLibraryVersion] = useState(0);
   const pluginSnapshot = usePluginRegistry();
 
   const trackSettings = project?.trackSettings ?? defaultTrackSettings(DEFAULT_TRACKS, t);
@@ -567,7 +569,9 @@ export default function ReVideeo() {
     [project],
   );
 
-  const library = listProjects();
+  // Reading and parsing every saved project is costly, and this component renders on each frame of playback.
+  const showsProjects = modal === 'start' || modal === 'library';
+  const library = showsProjects ? listProjects() : [];
 
   // Updates the progress bar once per percent, not for every chunk of a file.
   const progressReporter = (label: string) => {
@@ -686,11 +690,12 @@ export default function ReVideeo() {
   const contentFrames = useMemo(() => {
     const hasSolo = (project?.trackSettings ?? []).some((track) => track.solo);
     let maxEnd = 0;
+    const assetsById = new Map(assets.map((asset) => [asset.sourceId, asset]));
     for (const clip of clips) {
       const track = project?.trackSettings?.[clip.trackIndex];
       if (track?.hidden) continue;
       if (hasSolo && !track?.solo) continue;
-      const asset = assets.find((a) => a.sourceId === clip.sourceId);
+      const asset = assetsById.get(clip.sourceId);
       const assetDuration = asset?.durationInFrames ?? clip.durationInFrames;
       const clipEnd = clip.offsetInTimeline + Math.min(clip.durationInFrames, assetDuration);
       maxEnd = Math.max(maxEnd, clipEnd);
@@ -709,11 +714,9 @@ export default function ReVideeo() {
     ? clips.find((clip) => clip.id === selectedClipId) ?? clipUnderPlayhead
     : clipUnderPlayhead;
   const activeAsset = activeClip ? assets.find((asset) => asset.sourceId === activeClip.sourceId) : undefined;
+  // Position of the clip on its track: the number of clips that start before it.
   const activeClipIndex = activeClip
-    ? clips
-        .filter((c) => c.trackIndex === activeClip.trackIndex)
-        .sort((a, b) => a.offsetInTimeline - b.offsetInTimeline)
-        .findIndex((c) => c.id === activeClip.id)
+    ? clips.reduce((count, c) => count + (c.trackIndex === activeClip.trackIndex && c.offsetInTimeline < activeClip.offsetInTimeline ? 1 : 0), 0)
     : -1;
 
   // Media URL resolution. In dev mode, media is served via dev-server
@@ -753,8 +756,9 @@ export default function ReVideeo() {
   }, [assets]);
 
   const clipsForPlayer = useMemo<RenderClip[]>(() => {
+    const assetsById = new Map(assets.map((asset) => [asset.sourceId, asset]));
     return clips.map((clip) => {
-      const asset = assets.find((a) => a.sourceId === clip.sourceId);
+      const asset = assetsById.get(clip.sourceId);
       const httpUrl = mediaHttpUrls.get(clip.sourceId);
       let url = httpUrl;
       if (!url) {
@@ -1885,6 +1889,7 @@ export default function ReVideeo() {
   const removeProject = async (stored: StoredProject) => {
     if (!await showConfirm({ title: t('ctx.deleteProject'), message: t('ctx.deleteProjectConfirm', { name: stored.name }), confirmLabel: t('ctx.delete'), cancelLabel: t('ctx.cancel'), danger: true })) return;
     deleteProject(stored.id);
+    setLibraryVersion((version) => version + 1);
     await deleteProjectMedia(stored.id).catch(() => undefined);
     if (project?.id === stored.id) {
       revokeMedia();
