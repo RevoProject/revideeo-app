@@ -246,6 +246,7 @@ const autoCaptionsPlugin: PluginDefinition = {
       icon: 'CC',
       position: 'media',
       priority: 10,
+      requires: 'transcribe',
       render: () => React.createElement(CaptionsTab, { context }),
     });
 

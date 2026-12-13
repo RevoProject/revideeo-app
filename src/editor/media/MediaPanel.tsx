@@ -36,7 +36,9 @@ interface MediaPanelProps {
 
 export const MediaPanel = ({ assets, selectedTrack, trackCount, onSelectTrack, mobile = false, width, loading, onFilesSelected, onFilesDropped, onPlaceAsset, onAddText, onContextMenuAsset, pluginTabs = [] }: MediaPanelProps) => {
   const [selectedSourceId, setSelectedSourceId] = useState<string | null>(null);
-  const [desktopTab, setDesktopTab] = useState<DesktopTab>('media');
+  const [chosenTab, setDesktopTab] = useState<DesktopTab>('media');
+  // A plugin tab can go away while it is open.
+  const desktopTab = chosenTab === 'media' || chosenTab === 'text' || pluginTabs.some((tab) => tab.id === chosenTab) ? chosenTab : 'media';
   const { t } = useTranslation();
   const desktopClass = width ? 'border-r border-[#2c2d33] p-4' : 'w-80 border-r border-[#2c2d33] p-4';
   const importPercent = loading ? Math.round((loading.done / Math.max(1, loading.total)) * 100) : 0;

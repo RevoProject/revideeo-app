@@ -126,6 +126,8 @@ export interface TabRegistration {
   icon?: string;
   position?: 'media' | 'right';
   priority?: number;
+  /** The tab is shown only while a server can run this processor. */
+  requires?: ProcessorName;
   render: () => ReactNode;
 }
 

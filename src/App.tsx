@@ -92,6 +92,7 @@ import { MobileEditorShell, type MobileEditorShellHandle } from './mobile/Mobile
 import { MobileTracksPanel } from './mobile/MobileTracksPanel';
 import { useMobileDevice } from './mobile/useMobileDevice';
 import { RENDER_SERVER_BASE_URL } from './export/renderServerConfig';
+import { useTranscriptionServer } from './export/useTranscriptionServer';
 import { exportProjectToRenderServer, listRemoteProjects, loadRemoteProject, type RemoteProjectSummary } from './export/renderClient';
 import { useRenderServersStatus, type RenderServerOption } from './export/useRenderServersStatus';
 import { pluginRegistry } from './api';
@@ -371,6 +372,8 @@ export default function ReVideeo() {
     { url: RENDER_SERVER_BASE_URL, label: RENDER_SERVER_BASE_URL.replace(/^https?:\/\//, '') },
     ...(settings.renderServers ?? []).filter((server) => server.url.trim()).map((server) => ({ url: server.url.trim(), label: server.alias?.trim() || server.url.trim() })),
   ].filter((server, index, all) => all.findIndex((item) => item.url === server.url) === index);
+  // The servers of the user come before the default one on their own machine.
+  const transcriptionServer = useTranscriptionServer([...new Set([...(settings.renderServers ?? []).map((server) => server.url.trim()).filter(Boolean), RENDER_SERVER_BASE_URL])]);
   const { available: spaceRenderServers, checking: spaceRenderChecking } = useRenderServersStatus(renderServerCandidates, 5000, true, 'space-render');
 
   useEffect(() => {
@@ -864,12 +867,12 @@ export default function ReVideeo() {
         getContentFrames: () => contentFrames,
         getTimelineProvider: () => timelineProvider,
         getAssets: () => assets,
-        getServerUrl: () => { const s = getSettings(); return s.renderServers[0]?.url ?? null; },
+        getServerUrl: () => transcriptionServer,
       }, project.id);
     } else {
       pluginRegistry.clearProjectContext();
     }
-  }, [project, clips, currentFrame, dirty, markers, selectedClipIds, seekTo, totalFrames, frameProvider, mediaProvider, timelineProvider, isPlaying, contentFrames, settings, assets]);
+  }, [project, clips, currentFrame, dirty, markers, selectedClipIds, seekTo, totalFrames, frameProvider, mediaProvider, timelineProvider, isPlaying, contentFrames, settings, assets, transcriptionServer]);
 
   // Prevent page refresh/close with unsaved project
   useEffect(() => {
@@ -2380,7 +2383,7 @@ export default function ReVideeo() {
           onPlaceAsset={handlePlaceAsset}
           onAddText={addTextLayer}
           onContextMenuAsset={(event, sourceId) => showContextMenu(event, { kind: 'asset', sourceId })}
-          pluginTabs={pluginSnapshot.tabs.filter((t) => t.position === 'media')}
+          pluginTabs={pluginSnapshot.tabs.filter((t) => t.position === 'media' && (t.requires !== 'transcribe' || transcriptionServer !== null))}
         />
 
         <div
