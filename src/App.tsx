@@ -58,7 +58,9 @@ import {
   saveSettings,
   deleteRecentExport,
   addRecentExport,
-  updateRecentExport,
+  markRecentExportDownloaded,
+  getRecentExportBlob,
+  compactStorage,
   type RecentExport,
   upsertProject,
 } from './storage';
@@ -538,6 +540,13 @@ export default function ReVideeo() {
     return () => cancelAnimationFrame(frame);
   }, []);
 
+  useEffect(() => {
+    // Delayed so that maintenance does not compete with app start-up.
+    const timer = window.setTimeout(() => {
+      compactStorage().catch(() => undefined);
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, []);
   useEffect(() => {
     let cancelled = false;
     listRecentExports().then((list) => {
@@ -1953,7 +1962,7 @@ export default function ReVideeo() {
     const finalName = `${name.trim() || `render-${serializeName(project.name)}`}${isCutted ? '_cutted' : ''}`;
 
     // Store the export so it can be re-downloaded later from the recent-exports list.
-    const recentExport: RecentExport = {
+    const recentExport = {
       id: generateId(),
       name: finalName,
       format,
@@ -2043,12 +2052,13 @@ export default function ReVideeo() {
     setDirty(true);
   }, []);
 
-  const downloadRecentExport = useCallback((exp: RecentExport) => {
-    downloadVideoBlob(exp.blob, exp.name, exp.format);
+  const downloadRecentExport = useCallback(async (exp: RecentExport) => {
+    const blob = exp.blob ?? await getRecentExportBlob(exp.id).catch(() => null);
+    if (!blob) return;
+    downloadVideoBlob(blob, exp.name, exp.format);
     if (exp.downloaded) return;
-    const updated: RecentExport = { ...exp, downloaded: true };
-    setRecentExports((previous) => previous.map((e) => (e.id === exp.id ? updated : e)));
-    updateRecentExport(updated).catch(() => {});
+    setRecentExports((previous) => previous.map((e) => (e.id === exp.id ? { ...e, downloaded: true } : e)));
+    markRecentExportDownloaded(exp.id).catch(() => {});
   }, []);
 
   const removeRecentExport = useCallback((id: string) => {

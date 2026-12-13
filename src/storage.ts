@@ -7,6 +7,7 @@
 import type { AppSettings, MediaAssetMeta, StoredClip, StoredProject, TimelineMarker, TrackSettings } from './types';
 import type { VideoExportFormat } from './export/videoExporter';
 import { serializeName } from './export/videoExporter';
+import { BLOB_STORES, collectGarbage, compactBlobs, completed, enqueueWrite, openDb, resolveBlob, result, writeRecord } from './blobStore';
 
 const PROJECTS_KEY = 'revideeo:projects';
 const SETTINGS_KEY = 'revideeo:settings';
@@ -60,126 +61,89 @@ export const saveSettings = (settings: AppSettings): void => {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
 };
 
-// --- IndexedDB: video files (blobs) ---
-
-let dbPromise: Promise<IDBDatabase> | null = null;
-
-const openDb = (): Promise<IDBDatabase> => {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve, reject) => {
-    const request = indexedDB.open('revideeo', 2);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains('media')) {
-        db.createObjectStore('media', { keyPath: 'key' });
-      }
-      if (!db.objectStoreNames.contains('exports')) {
-        db.createObjectStore('exports', { keyPath: 'id' });
-      }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-  return dbPromise;
-};
-
 // --- IndexedDB: ostatnie eksporty (Bloby) ---
 
 export interface RecentExport {
   id: string;
   name: string;
   format: VideoExportFormat;
-  blob: Blob;
+  // Not loaded by listRecentExports(); use getRecentExportBlob().
+  blob?: Blob;
   createdAt: number;
   size: number;
   // False/undefined = not yet manually downloaded from list (counts toward badge).
   downloaded?: boolean;
 }
 
-export const addRecentExport = async (exp: RecentExport): Promise<void> => {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('exports', 'readwrite');
-    tx.objectStore('exports').put(exp);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-};
+export const addRecentExport = async (exp: RecentExport & { blob: Blob }): Promise<void> =>
+  enqueueWrite(() => writeRecord('exports', exp.id, { ...exp }, exp.blob, generateId));
 
 export const listRecentExports = async (limit = 30): Promise<RecentExport[]> => {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('exports', 'readonly');
-    const request = tx.objectStore('exports').getAll();
-    request.onsuccess = () => {
-      const all = (request.result as RecentExport[]).sort((a, b) => b.createdAt - a.createdAt);
-      resolve(all.slice(0, limit));
-    };
-    request.onerror = () => reject(request.error);
-  });
+  const all = await result<(RecentExport & { blobId?: string })[]>(db.transaction('exports', 'readonly').objectStore('exports').getAll());
+  return all
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, limit)
+    .map(({ id, name, format, createdAt, size, downloaded }) => ({ id, name, format, createdAt, size, downloaded }));
 };
 
-export const deleteRecentExport = async (id: string): Promise<void> => {
+export const getRecentExportBlob = async (id: string): Promise<Blob | null> => {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('exports', 'readwrite');
+  return resolveBlob(await result(db.transaction('exports', 'readonly').objectStore('exports').get(id)));
+};
+
+export const deleteRecentExport = async (id: string): Promise<void> =>
+  enqueueWrite(async () => {
+    const db = await openDb();
+    const tx = db.transaction(BLOB_STORES, 'readwrite');
+    const done = completed(tx);
     tx.objectStore('exports').delete(id);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    await collectGarbage(tx);
+    await done;
   });
-};
 
-export const updateRecentExport = async (exp: RecentExport): Promise<void> => {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
+export const markRecentExportDownloaded = async (id: string): Promise<void> =>
+  enqueueWrite(async () => {
+    const db = await openDb();
     const tx = db.transaction('exports', 'readwrite');
-    tx.objectStore('exports').put(exp);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    const done = completed(tx);
+    const store = tx.objectStore('exports');
+    const record = await result(store.get(id));
+    if (record) store.put({ ...record, downloaded: true });
+    await done;
   });
-};
+
+// --- IndexedDB: video files (blobs) ---
 
 const mediaKey = (projectId: string, sourceId: string) => `${projectId}:${sourceId}`;
 
 export const putMedia = async (projectId: string, sourceId: string, blob: Blob): Promise<void> => {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('media', 'readwrite');
-    tx.objectStore('media').put({ key: mediaKey(projectId, sourceId), blob });
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  const key = mediaKey(projectId, sourceId);
+  return enqueueWrite(() => writeRecord('media', key, { key }, blob, generateId));
 };
 
 export const getMedia = async (projectId: string, sourceId: string): Promise<Blob | null> => {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('media', 'readonly');
-    const request = tx.objectStore('media').get(mediaKey(projectId, sourceId));
-    request.onsuccess = () => resolve(request.result?.blob ?? null);
-    request.onerror = () => reject(request.error);
-  });
+  return resolveBlob(await result(db.transaction('media', 'readonly').objectStore('media').get(mediaKey(projectId, sourceId))));
 };
 
-export const deleteProjectMedia = async (projectId: string): Promise<void> => {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('media', 'readwrite');
+const deleteMediaExcept = async (projectId: string, keepSourceIds: Iterable<string>): Promise<void> =>
+  enqueueWrite(async () => {
+    const keep = new Set([...keepSourceIds].map((sourceId) => mediaKey(projectId, sourceId)));
+    const db = await openDb();
+    const tx = db.transaction(BLOB_STORES, 'readwrite');
+    const done = completed(tx);
     const store = tx.objectStore('media');
-    const request = store.openCursor();
-    request.onsuccess = () => {
-      const cursor = request.result;
-      if (cursor) {
-        if ((cursor.key as string).startsWith(`${projectId}:`)) {
-          cursor.delete();
-        }
-        cursor.continue();
-      }
-    };
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    const keys = await result(store.getAllKeys(IDBKeyRange.bound(`${projectId}:`, `${projectId}:\uffff`)));
+    const stale = keys.filter((key) => !keep.has(key as string));
+    stale.forEach((key) => store.delete(key));
+    if (stale.length > 0) await collectGarbage(tx);
+    await done;
   });
-};
+
+export const deleteProjectMedia = (projectId: string): Promise<void> => deleteMediaExcept(projectId, []);
+
+export const compactStorage = (): Promise<void> => compactBlobs(generateId);
 
 // --- Konwersje blob <-> data URL ---
 
