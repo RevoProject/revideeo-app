@@ -569,6 +569,8 @@
 
   "release.title": "Co nowego",
   "release.understand": "Rozumiem!",
+  "release.mixer.title": "Mikser audio",
+  "release.mixer.desc": "Głośność, wyciszanie, solo, balans i EQ dla każdej ścieżki oraz master ze wskaźnikami poziomu. Działa też głośność klipów wideo w podglądzie.",
   "release.effects.title": "Efekty wideo",
   "release.effects.desc": "Green screen, rozmycie, korekcja kolorów, poświata i inne efekty prosto w edytorze. Możesz też importować własne (.revfx.json).",
   "release.animation.title": "Animacje na klatkach kluczowych",

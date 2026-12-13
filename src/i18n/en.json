@@ -569,6 +569,8 @@
 
   "release.title": "What's New",
   "release.understand": "Got it!",
+  "release.mixer.title": "Audio mixer",
+  "release.mixer.desc": "Level, mute, solo, balance and EQ for every track, plus a master with level meters. Video clip volume now works in the preview too.",
   "release.effects.title": "Video effects",
   "release.effects.desc": "Green screen, blur, color correction, glow and more, right in the editor. You can also import your own (.revfx.json).",
   "release.animation.title": "Keyframe animation",

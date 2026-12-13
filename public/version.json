@@ -1,4 +1,4 @@
 {
-  "version": "0.6.0",
-  "changelog": "Video effects with importable shaders, keyframe animation, redesigned and much faster timeline, PWA cache v0.6.0."
+  "version": "0.6.1",
+  "changelog": "Audio mixer with track and master controls, working clip volume and solo, PWA cache v0.6.1."
 }

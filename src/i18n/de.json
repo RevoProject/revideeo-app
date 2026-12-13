@@ -569,6 +569,8 @@
 
   "release.title": "Neuigkeiten",
   "release.understand": "Verstanden!",
+  "release.mixer.title": "Audiomixer",
+  "release.mixer.desc": "Pegel, Stumm, Solo, Balance und EQ für jede Spur sowie ein Master mit Pegelanzeigen. Die Lautstärke von Videoclips wirkt jetzt auch in der Vorschau.",
   "release.effects.title": "Videoeffekte",
   "release.effects.desc": "Greenscreen, Weichzeichnen, Farbkorrektur, Leuchten und mehr direkt im Editor. Eigene Effekte lassen sich importieren (.revfx.json).",
   "release.animation.title": "Keyframe-Animation",
