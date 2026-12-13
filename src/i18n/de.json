@@ -556,6 +556,8 @@
   "release.bugfixes.title": "Fehlerbehebungen",
   "release.bugfixes.desc": "Clip-Refresh setzt den Clip nicht mehr zurück — alle Timeline-Bearbeitungen bleiben erhalten. Juicer session-scoped Anhänge: Jede Anfrage erhält nur die Dateien, die Sie für diese Sitzung anhängen. Ripple-Edit: Das Verlängern eines Clips verschiebt jetzt korrekt die folgenden Clips auf derselben Spur.",
 
+  "export.savingProject": "Projekt wird gespeichert...",
+  "export.uploadingProject": "Projekt wird auf den Server hochgeladen...",
   "import.reading": "Projektdatei wird gelesen...",
   "import.storing": "Medien werden importiert...",
   "import.opening": "Projekt wird geöffnet..."

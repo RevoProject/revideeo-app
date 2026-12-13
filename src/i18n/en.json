@@ -565,6 +565,8 @@
   "release.renderer-title": "Rendering Stability",
   "release.renderer-desc": "Stabilized Remotion rendering pipeline: memoized style objects to prevent unnecessary DOM updates, fixed outgoing transition overlap, improved video decode in Juicer with correct source duration.",
 
+  "export.savingProject": "Saving project...",
+  "export.uploadingProject": "Uploading project to the server...",
   "import.reading": "Reading project file...",
   "import.storing": "Importing media assets...",
   "import.opening": "Opening project..."

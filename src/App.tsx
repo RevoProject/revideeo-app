@@ -569,6 +569,17 @@ export default function ReVideeo() {
 
   const library = listProjects();
 
+  // Updates the progress bar once per percent, not for every chunk of a file.
+  const progressReporter = (label: string) => {
+    let shown = -1;
+    return (progress: number) => {
+      const percent = Math.floor(progress * 100);
+      if (percent === shown) return;
+      shown = percent;
+      setLoading({ progress, label });
+    };
+  };
+
   // Historia undo/redo
   const historyRef = useRef<{ past: { clips: StoredClip[]; trackCount?: number; trackSettings?: TrackSettings[] }[]; future: { clips: StoredClip[]; trackCount?: number; trackSettings?: TrackSettings[] }[] }>({
     past: [],
@@ -1865,11 +1876,15 @@ export default function ReVideeo() {
     const stored = buildStoredProject();
     if (!stored) return;
     const media = includeAssets ? Object.fromEntries(assets.map((a) => [a.sourceId, a.blob])) : {};
+    setModal(null);
+    const report = progressReporter(t('export.savingProject'));
+    report(0);
     try {
-      await exportProjectFile(stored, media);
-      setModal(null);
+      await exportProjectFile(stored, media, report);
     } catch (err) {
       showAlert(t('ctx.exportError'), t('ctx.exportErrorMessage') + String(err));
+    } finally {
+      setLoading(null);
     }
   };
 
@@ -1877,13 +1892,21 @@ export default function ReVideeo() {
     const stored = buildStoredProject();
     const serverUrl = spaceRenderServers[0]?.url;
     if (!stored || !serverUrl) return;
+    setModal(null);
+    const report = progressReporter(t('export.savingProject'));
+    report(0);
     try {
-      await exportProjectToRenderServer(stored, Object.fromEntries(assets.map((asset) => [asset.sourceId, asset.blob])), serverUrl, projectSource === 'remote' ? remoteProjectId ?? undefined : undefined);
+      await exportProjectToRenderServer(stored, Object.fromEntries(assets.map((asset) => [asset.sourceId, asset.blob])), serverUrl, projectSource === 'remote' ? remoteProjectId ?? undefined : undefined, (progress) => {
+        report(progress);
+        // fetch() reports no upload progress; say what the full bar is waiting for.
+        if (progress === 1) setLoading({ progress, label: t('export.uploadingProject') });
+      });
       setToast(t('ctx.savedToServer'));
       window.setTimeout(() => setToast(null), 3500);
-      setModal(null);
     } catch (err) {
       showAlert(t('ctx.serverSaveError'), t('ctx.serverSaveErrorMessage') + String(err));
+    } finally {
+      setLoading(null);
     }
   };
 
@@ -2074,7 +2097,7 @@ export default function ReVideeo() {
     if (!file) return;
     try {
       setLoading({ progress: 0, label: t('import.reading') });
-      const { project: imported, media } = await readProjectFile(file);
+      const { project: imported, media } = await readProjectFile(file, progressReporter(t('import.reading')));
       const existing = new Set(listProjects().map((p) => p.name));
       let name = imported.name;
       let n = 1;
@@ -2716,7 +2739,7 @@ export default function ReVideeo() {
         />
       )}
       {loading && (
-        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/75 p-4">
+        <div className="fixed inset-0 z-[90] flex cursor-wait items-center justify-center bg-black/75 p-4" aria-busy="true">
           <div className="w-[360px] rounded-xl border border-[#2c2d33] bg-[#18191c] p-5 shadow-2xl">
             <div className="mb-3 flex items-center justify-between gap-3 text-sm font-semibold text-white">
               <span>{loading.label}</span>

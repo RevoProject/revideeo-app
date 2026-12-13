@@ -565,6 +565,8 @@
   "release.renderer-title": "Stabilność renderingu",
   "release.renderer-desc": "Zoptymalizowano pipeline renderingu Remotion: zmemoizowano obiekty stylów, naprawiono nakładanie transition outgoing, ulepszono dekodowanie wideo w Juicerze z poprawnym czasem trwania źródła.",
 
+  "export.savingProject": "Zapisywanie projektu...",
+  "export.uploadingProject": "Wysyłanie projektu na serwer...",
   "import.reading": "Odczytywanie pliku projektu...",
   "import.storing": "Odkurzanie projektu...",
   "import.opening": "Otwieranie projektu..."
