@@ -143,6 +143,10 @@ const deleteMediaExcept = async (projectId: string, keepSourceIds: Iterable<stri
 
 export const deleteProjectMedia = (projectId: string): Promise<void> => deleteMediaExcept(projectId, []);
 
+// Removes files of assets that are no longer part of a saved project.
+export const pruneProjectMedia = (projectId: string, keepSourceIds: Iterable<string>): Promise<void> =>
+  deleteMediaExcept(projectId, keepSourceIds);
+
 export const compactStorage = (): Promise<void> => compactBlobs(generateId);
 
 // --- Konwersje blob <-> data URL ---

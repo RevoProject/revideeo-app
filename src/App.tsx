@@ -60,6 +60,7 @@ import {
   addRecentExport,
   markRecentExportDownloaded,
   getRecentExportBlob,
+  pruneProjectMedia,
   compactStorage,
   type RecentExport,
   upsertProject,
@@ -1706,6 +1707,8 @@ export default function ReVideeo() {
       await Promise.all(assets.map((asset) => putMedia(project.id, asset.sourceId, asset.blob)));
       upsertProject(stored);
       setDirty(false);
+      // Only after the project no longer references them; a failure here just leaves unused files.
+      await pruneProjectMedia(project.id, [...assets, ...clips].map((item) => item.sourceId)).catch(() => undefined);
     } catch (err) {
       showAlert(t('ctx.saveError'), t('ctx.saveErrorMessage') + String(err));
     }

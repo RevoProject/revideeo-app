@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { openDb, result } from '../src/blobStore';
 import {
   addRecentExport, compactStorage, deleteProjectMedia, deleteRecentExport, getMedia, getRecentExportBlob,
-  listRecentExports, markRecentExportDownloaded, putMedia,
+  listRecentExports, markRecentExportDownloaded, pruneProjectMedia, putMedia,
 } from '../src/storage';
 
 const file = (text: string, type = 'video/mp4') => new Blob([text], { type });
@@ -38,6 +38,17 @@ describe('deduplicated blob storage', () => {
     expect(await (await getMedia('p2', 'b'))!.text()).toBe('same');
     await deleteProjectMedia('p2');
     expect(await blobCount()).toBe(0);
+  });
+
+  it('drops the old file when an asset is replaced or removed', async () => {
+    await reset();
+    await putMedia('p1', 'a', file('old'));
+    await putMedia('p1', 'a', file('new'));
+    await putMedia('p1', 'b', file('unused'));
+    await pruneProjectMedia('p1', ['a']);
+    expect(await getMedia('p1', 'b')).toBeNull();
+    expect(await (await getMedia('p1', 'a'))!.text()).toBe('new');
+    expect(await blobCount()).toBe(1);
   });
 
   it('migrates inline records and compresses them without changing their content', async () => {
