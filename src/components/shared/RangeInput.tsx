@@ -17,6 +17,8 @@ export const RangeInput = ({ value, min = 0, max = 100, className = '', style, .
   const fraction = (at: number) => Math.max(0, Math.min(1, (at - min) / (max - min || 1)));
   const origin = fraction(min < 0 && max > 0 ? 0 : min);
   const current = fraction(value);
-  const fill = { '--from': Math.min(origin, current), '--to': Math.max(origin, current) } as CSSProperties;
+  const from = Math.min(origin, current);
+  // Thumb centers stop half a thumb short of the edges. A fill that starts at the edge must cover that gap.
+  const fill = { '--from': from, '--to': Math.max(origin, current), '--inset': from === 0 ? 0 : 1 } as CSSProperties;
   return <input {...props} type="range" min={min} max={max} value={value} className={`range ${className}`} style={{ ...fill, ...style }} />;
 };

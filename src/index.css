@@ -96,7 +96,7 @@ body {
 /* Sliders (RangeInput): a thin track, filled between --from and --to (0 to 1). */
 .range {
   --thumb: 12px;
-  --fill-start: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--from, 0));
+  --fill-start: calc((var(--thumb) / 2 + (100% - var(--thumb)) * var(--from, 0)) * var(--inset, 0));
   --fill-end: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--to, 0));
   appearance: none;
   width: 100%;
