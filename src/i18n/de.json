@@ -557,12 +557,12 @@
 
   "release.title": "Neuigkeiten",
   "release.understand": "Verstanden!",
-  "release.onda.title": "Natives ONDA-Rendering",
-  "release.onda.desc": "Eine neue Engine rendert Videos lokal im Browser (MP4/WebM ueber WebCodecs) — ganz ohne Render-Server. Waehlen Sie ONDA Native im Export-Dialog.",
-  "release.ripple.title": "Ripple-Loeschen (Shift+Entf)",
-  "release.ripple.desc": "Shift+Entf entfernt die ausgewaehlten Clips und verschiebt automatisch die Clips von rechts, um die Luecke auf der Spur zu schliessen.",
-  "release.scroll.title": "Stabile Timeline-Ansicht",
-  "release.scroll.desc": "Das Bearbeiten von Clips, die laenger als die Timeline sind, springt nicht mehr nach links — das horizontale Scrollen bleibt, wo es war.",
+  "release.effects.title": "Videoeffekte",
+  "release.effects.desc": "Greenscreen, Weichzeichnen, Farbkorrektur, Leuchten und mehr direkt im Editor. Eigene Effekte lassen sich importieren (.revfx.json).",
+  "release.animation.title": "Keyframe-Animation",
+  "release.animation.desc": "Animiere Position, Skalierung, Drehung oder Deckkraft von Clips. Keyframes sind auf der Zeitleiste markiert.",
+  "release.timeline.title": "Neue, schnellere Zeitleiste",
+  "release.timeline.desc": "Neues Aussehen für Clips und Übergänge, flüssigere Wiedergabe, weniger Prozessorlast und schnelleres Öffnen von Projekten.",
 
   "release.bugfixes.title": "Fehlerbehebungen",
   "release.bugfixes.desc": "Clip-Refresh setzt den Clip nicht mehr zurück — alle Timeline-Bearbeitungen bleiben erhalten. Juicer session-scoped Anhänge: Jede Anfrage erhält nur die Dateien, die Sie für diese Sitzung anhängen. Ripple-Edit: Das Verlängern eines Clips verschiebt jetzt korrekt die folgenden Clips auf derselben Spur.",

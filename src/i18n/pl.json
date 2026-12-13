@@ -557,12 +557,12 @@
 
   "release.title": "Co nowego",
   "release.understand": "Rozumiem!",
-  "release.onda.title": "Natywny rendering ONDA",
-  "release.onda.desc": "Nowy silnik renderuje filmy lokalnie w przeglądarce (MP4/WebM przez WebCodecs) — bez serwera renderującego. Wybierz ONDA Native w oknie eksportu.",
-  "release.ripple.title": "Usuwanie z magnesem (Shift+Delete)",
-  "release.ripple.desc": "Shift+Delete usuwa zaznaczone klipy i automatycznie przesuwa klipy z prawej, domykając powstałą lukę na ścieżce.",
-  "release.scroll.title": "Stabilny widok osi czasu",
-  "release.scroll.desc": "Edycja klipów dłuższych niż timeline nie cofa już widoku w lewo — przewijanie pozostaje tam, gdzie je zostawisz.",
+  "release.effects.title": "Efekty wideo",
+  "release.effects.desc": "Green screen, rozmycie, korekcja kolorów, poświata i inne efekty prosto w edytorze. Możesz też importować własne (.revfx.json).",
+  "release.animation.title": "Animacje na klatkach kluczowych",
+  "release.animation.desc": "Animuj pozycję, skalę, obrót czy przezroczystość klipów. Klatki kluczowe widać na osi czasu.",
+  "release.timeline.title": "Nowa, szybsza oś czasu",
+  "release.timeline.desc": "Nowy wygląd klipów i przejść, płynniejsze odtwarzanie, mniejsze obciążenie procesora i szybsze otwieranie projektów.",
 
   "release.bugfixes.title": "Poprawki błędów",
   "release.bugfixes.desc": "Odśwież klip nie resetuje już klipu — zachowuje wszystkie edycje na osi czasu. Sesje Juicera mają przypisania tylko do bieżącej sesji. Rozszerzenie klipu teraz popchnie kolejne klipy na tym samym torze.",

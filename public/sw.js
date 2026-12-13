@@ -1,5 +1,5 @@
-const CACHE_NAME = 'revideeo-v9';
-const STATIC_CACHE = 'revideeo-static-v9';
+const CACHE_NAME = 'revideeo-v10';
+const STATIC_CACHE = 'revideeo-static-v10';
 
 const PRECACHE_URLS = [
   '/',

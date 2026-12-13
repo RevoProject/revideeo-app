@@ -4,7 +4,7 @@
  * See LICENSE file in the project root for full license information.
  */
 
-import { CheckCircle2, Sparkles, Zap, Shield } from 'lucide-react';
+import { Diamond, Sparkles, Wand2, Zap } from 'lucide-react';
 import { useTranslation } from '../../i18n';
 
 interface ReleaseChangesModalProps {
@@ -16,9 +16,9 @@ export const ReleaseChangesModal = ({ version, onDismiss }: ReleaseChangesModalP
   const { t } = useTranslation();
 
   const changes = [
-    { icon: <Zap size={14} className="text-amber-400" />, key: 'onda' },
-    { icon: <CheckCircle2 size={14} className="text-green-400" />, key: 'ripple' },
-    { icon: <Shield size={14} className="text-blue-400" />, key: 'scroll' },
+    { icon: <Wand2 size={14} className="text-purple-400" />, key: 'effects' },
+    { icon: <Diamond size={14} className="text-amber-400" />, key: 'animation' },
+    { icon: <Zap size={14} className="text-green-400" />, key: 'timeline' },
   ];
 
   return (
