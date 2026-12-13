@@ -55,7 +55,7 @@ import {
   listProjects,
   listRecentExports,
   putMedia,
-  readProjectFile,
+ 
   saveSettings,
   deleteRecentExport,
   addRecentExport,
@@ -111,7 +111,8 @@ import { ReleaseChangesModal } from './components/modals/ReleaseChangesModal';
 import { UpdateModal } from './components/shared/UpdateModal';
 import { useTranslation } from './i18n';
 import { APP_VERSION, registerServiceWorker, checkForUpdate } from './pwa';
-import { createAudioWaveform } from './utils/audioWaveform';
+import { useAssetPreviews } from './media/previews';
+import { readProjectInBackground } from './readProjectInBackground';
 
 const DEFAULT_FPS = 30;
 
@@ -226,8 +227,9 @@ const loadVideoDurationInFrames = (url: string, fps: number): Promise<number> =>
       }
     };
     video.onloadeddata = () => {
-      // After first frame loads, duration should be accurate
-      if (video.duration && isFinite(video.duration) && video.duration > 1) {
+      // After first frame loads, duration should be accurate. Short clips end up here too:
+      // without this they would wait for the timeout below.
+      if (video.duration && isFinite(video.duration) && video.duration > 0) {
         finish(video.duration);
       }
     };
@@ -263,51 +265,6 @@ const loadVideoDurationInFrames = (url: string, fps: number): Promise<number> =>
         }
       }
     }, 8000);
-    video.src = url;
-  });
-
-const createVideoThumbnails = (blob: Blob, count = 8): Promise<string[]> =>
-  new Promise((resolve) => {
-    const url = URL.createObjectURL(blob);
-    const video = document.createElement('video');
-    const thumbnails: string[] = [];
-    let duration = 0;
-    let index = 0;
-    video.preload = 'metadata';
-    video.muted = true;
-    video.playsInline = true;
-    const finish = () => {
-      video.removeAttribute('src');
-      video.load();
-      URL.revokeObjectURL(url);
-      resolve(thumbnails);
-    };
-    video.onloadedmetadata = () => {
-      duration = Number.isFinite(video.duration) ? video.duration : 0;
-      if (!video.videoWidth || !duration) {
-        finish();
-        return;
-      }
-      video.currentTime = duration * (index + 0.5) / count;
-    };
-    video.onseeked = () => {
-      const width = 320;
-      const height = Math.max(1, Math.round((video.videoHeight / video.videoWidth) * width));
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = Number.isFinite(height) ? height : 180;
-      const context = canvas.getContext('2d');
-      if (!context || !video.videoWidth) {
-        finish();
-        return;
-      }
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      thumbnails.push(canvas.toDataURL('image/jpeg', 0.78));
-      index += 1;
-      if (index >= count) finish();
-      else video.currentTime = duration * (index + 0.5) / count;
-    };
-    video.onerror = () => finish();
     video.src = url;
   });
 
@@ -560,6 +517,7 @@ export default function ReVideeo() {
   }, []);
   const [loading, setLoading] = useState<{ progress: number; label: string } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
+  useAssetPreviews(assets, clips, setAssets);
   // Bumped to re-read the project list after a project is deleted from it.
   const [, setLibraryVersion] = useState(0);
   const pluginSnapshot = usePluginRegistry();
@@ -1166,8 +1124,9 @@ export default function ReVideeo() {
       const probeUrl = URL.createObjectURL(file);
       const durationInFrames = await loadVideoDurationInFrames(probeUrl, FPS);
       URL.revokeObjectURL(probeUrl);
-      const thumbnails = file.type.startsWith('audio/') ? [] : await createVideoThumbnails(file);
-      const waveform = file.type.startsWith('audio/') ? await createAudioWaveform(file) : undefined;
+      // The new previews are made in the background.
+      const thumbnails: string[] = [];
+      const waveform = undefined;
       replacedAssetsHistoryRef.current.push({ sourceId, asset: previousAsset, clips: clipsRef.current });
       const oldUrl = mediaUrls.current.get(sourceId);
       if (oldUrl) {
@@ -1532,9 +1491,7 @@ export default function ReVideeo() {
     const probeUrl = URL.createObjectURL(file);
     const durationInFrames = await loadVideoDurationInFrames(probeUrl, FPS);
     URL.revokeObjectURL(probeUrl);
-    const thumbnails = file.type.startsWith('image/') || file.type.startsWith('audio/') ? [] : await createVideoThumbnails(file);
-    const waveform = file.type.startsWith('audio/') ? await createAudioWaveform(file) : undefined;
-    setAssets((prev) => [...prev, { sourceId, name: file.name, durationInFrames, blob: file, thumbnails, waveform }]);
+    setAssets((prev) => [...prev, { sourceId, name: file.name, durationInFrames, blob: file, thumbnails: [] }]);
     setDirty(true);
     return sourceId;
   }, [FPS]);
@@ -1823,8 +1780,6 @@ export default function ReVideeo() {
             return null;
           }
           const meta = (stored.assets ?? []).find((a) => a.sourceId === sourceId);
-          const thumbnails = blob.type.startsWith('audio/') || blob.type.startsWith('image/') ? [] : await createVideoThumbnails(blob);
-          const waveform = meta?.waveform ?? (blob.type.startsWith('audio/') ? await createAudioWaveform(blob) : undefined);
           completed += 1;
           setLoading({ progress: completed / Math.max(1, sourceIds.length), label: t('import.storing') });
           return {
@@ -1832,8 +1787,8 @@ export default function ReVideeo() {
             name: meta?.name ?? t('media.videoDefault'),
             durationInFrames: meta?.durationInFrames ?? Math.round(DEFAULT_DURATION_SECONDS * normalizeFps(stored.config.fps)),
             blob,
-            thumbnails,
-            waveform,
+            thumbnails: [],
+            waveform: meta?.waveform,
           } satisfies MediaAsset;
         }))).filter((asset): asset is MediaAsset => asset !== null);
         setAssets(loaded);
@@ -2106,23 +2061,6 @@ export default function ReVideeo() {
         if (fresh.length === 0) return prev;
         return [...prev, ...fresh];
       });
-      const withThumbnails = await Promise.all(snapshot.newAssets.map(async (a) => ({
-        sourceId: a.sourceId,
-        name: a.name,
-        durationInFrames: a.durationInFrames,
-        blob: a.blob,
-        thumbnails: a.blob.type.startsWith('video/') ? await createVideoThumbnails(a.blob) : [],
-      })));
-      setAssets((prev) => {
-        const existing = new Map(prev.map((a) => [a.sourceId, a]));
-        for (const a of withThumbnails) {
-          const existingAsset = existing.get(a.sourceId);
-          if (existingAsset && a.thumbnails.length > 0) {
-            existing.set(a.sourceId, { ...existingAsset, thumbnails: a.thumbnails });
-          }
-        }
-        return [...existing.values()];
-      });
     }
     setClips(snapshot.clips);
     const tc = Math.max(1, snapshot.trackCount);
@@ -2166,7 +2104,7 @@ export default function ReVideeo() {
     if (!file) return;
     try {
       setLoading({ progress: 0, label: t('import.reading') });
-      const { project: imported, media } = await readProjectFile(file, progressReporter(t('import.reading')));
+      const { project: imported, media } = await readProjectInBackground(file, progressReporter(t('import.reading')));
       const existing = new Set(listProjects().map((p) => p.name));
       let name = imported.name;
       let n = 1;

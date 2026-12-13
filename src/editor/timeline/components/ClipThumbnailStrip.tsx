@@ -13,6 +13,10 @@ interface ClipThumbnailStripProps {
 
 export const ClipThumbnailStrip = ({ clipId, thumbnails, trimStart, trimEnd }: ClipThumbnailStripProps) => {
   if (thumbnails.length === 0) return null;
+  // A still picture has one thumbnail, repeated along the clip.
+  if (thumbnails.length === 1) {
+    return <div data-still className="pointer-events-none absolute inset-0 bg-left bg-repeat-x opacity-90" style={{ backgroundImage: `url(${thumbnails[0]})`, backgroundSize: 'auto 100%' }} />;
+  }
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-90">
       <div className="flex h-full" style={{ width: `${100 / (trimEnd - trimStart)}%`, transform: `translateX(-${trimStart * 100}%)` }}>

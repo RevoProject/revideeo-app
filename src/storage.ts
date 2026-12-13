@@ -210,6 +210,32 @@ export const exportProjectFile = async (
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
+const NATIVE_HASH_LIMIT = 768 * 1024 * 1024;
+
+// Checksum of the file as it lies on disk, without its "checksum" entry. Null if it has none at its end.
+const hashOfFile = async (file: Blob): Promise<string | null> => {
+  const tail = await file.slice(Math.max(0, file.size - 200)).text();
+  const entry = /,\n {2}"checksum": "[0-9a-f]{64}"\n}$/i.exec(tail);
+  if (!entry) return null;
+  // The entry is plain ASCII, so its length is the same in bytes.
+  const end = file.size - (tail.length - entry.index);
+  // The browser's own SHA-256 is several times faster than ours, but takes the file in one piece.
+  if (file.size <= NATIVE_HASH_LIMIT && typeof crypto !== 'undefined' && crypto.subtle) {
+    try {
+      const bytes = await new Blob([file.slice(0, end), '\n}']).arrayBuffer();
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+      return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    } catch {
+      // Not enough memory for one piece: hash it in parts below.
+    }
+  }
+  const hash = new Sha256();
+  for (let start = 0; start < end; start += 4 * 1024 * 1024) {
+    hash.update(new Uint8Array(await file.slice(start, Math.min(end, start + 4 * 1024 * 1024)).arrayBuffer()));
+  }
+  return hash.update(new TextEncoder().encode('\n}')).hex();
+};
+
 export const readProjectFile = async (
   file: Blob,
   onProgress?: ProgressListener,
@@ -226,11 +252,17 @@ export const readProjectFile = async (
     if (!entry) throw new Error('To nie jest plik projektu ReVideeo (.reevproj)');
     return [sourceId, entry];
   });
-  const hash = new Sha256();
-  await writeProjectJson(base, entries, (bytes) => hash.update(bytes), (progress) => onProgress?.(0.5 + progress / 2));
-  if (hash.update(new TextEncoder().encode('\n}')).hex() !== checksum.toLowerCase()) {
-    throw new Error('Suma kontrolna projektu się nie zgadza.');
+  const expected = checksum.toLowerCase();
+  if ((await hashOfFile(file)) !== expected) {
+    // The file was not written byte for byte as we write it (reformatted, for example):
+    // check the text the checksum was made of, which means encoding all media again.
+    const hash = new Sha256();
+    await writeProjectJson(base, entries, (bytes) => hash.update(bytes), (progress) => onProgress?.(0.5 + progress / 2));
+    if (hash.update(new TextEncoder().encode('\n}')).hex() !== expected) {
+      throw new Error('Suma kontrolna projektu się nie zgadza.');
+    }
   }
+  onProgress?.(1);
   return {
     project: {
       id: generateId(), name: payload.name || 'Projekt z serwera renderu', savedAt: Date.now(), config: payload.config,
