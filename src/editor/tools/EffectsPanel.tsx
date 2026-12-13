@@ -9,6 +9,7 @@ import { ArrowUp, Download, Eye, EyeOff, Plus, RotateCcw, Trash2, Upload, Wand2,
 import { defaultEffect, effectRegistry, type ClipEffect, type EffectParam, type VideoEffect } from '@revideeo/player';
 import type { StoredClip } from '../../types';
 import { useTranslation } from '../../i18n';
+import { EditableNumber } from '../../components/shared/EditableNumber';
 import { RangeInput } from '../../components/shared/RangeInput';
 import { EFFECT_TEMPLATE, importEffectFile, isImportedEffect, removeImportedEffect } from '../../effects/importedEffects';
 
@@ -86,10 +87,10 @@ export const EffectsPanel = ({ clip, onChange }: { clip: StoredClip | null; onCh
                       <input type="color" value={String(value)} onChange={(event) => set(event.target.value)} className="h-7 w-10 cursor-pointer rounded border-0 bg-transparent" />
                     </label>
                   ) : (
-                    <label key={param.key} className="flex flex-col gap-1 text-[11px] text-gray-400">
-                      <span className="flex items-center justify-between"><span>{paramName(effect, param)}</span><span className="tabular-nums text-gray-300">{Number(Number(value).toFixed(2))}</span></span>
-                      <RangeInput min={param.min} max={param.max} step={param.step} value={Number(value)} onChange={(event) => set(Number(event.target.value))} />
-                    </label>
+                    <div key={param.key} className="flex flex-col gap-1 text-[11px] text-gray-400">
+                      <span className="flex items-center justify-between"><span>{paramName(effect, param)}</span><EditableNumber label={paramName(effect, param)} value={Number(value)} min={param.min} max={param.max} onChange={set} /></span>
+                      <RangeInput aria-label={paramName(effect, param)} min={param.min} max={param.max} step={param.step} value={Number(value)} onChange={(event) => set(Number(event.target.value))} />
+                    </div>
                   );
                 })}
               </div>
