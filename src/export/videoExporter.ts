@@ -76,7 +76,8 @@ import { exportVideoViaRenderServer, exportVideoViaManifest, ManifestEndpointUna
 
 export const exportVideo = async (input: VideoExportInput): Promise<Blob> => {
   checkAborted(input.signal);
-  if (input.target?.kind === 'onda') {
+  // The render server does not know effects, so clips that use them are rendered here.
+  if (input.target?.kind === 'onda' || input.clips.some((clip) => clip.effects?.some((effect) => effect.enabled !== false))) {
     const { exportVideoWithOnda } = await import('./ondaRenderer');
     return exportVideoWithOnda(input);
   }

@@ -5,25 +5,15 @@
  */
 
 import { useEffect, useState } from 'react';
-import { AlignCenter, AlignLeft, AlignRight, Crop, Film, ChevronDown, FileVideo, LayoutGrid, Maximize2, Minimize2, Puzzle, RotateCcw, Trash2, Volume2, Wand2, X } from 'lucide-react';
+import { AlignCenter, AlignLeft, AlignRight, Crop, Film, ChevronDown, FileVideo, LayoutGrid, Maximize2, Minimize2, Puzzle, RotateCcw, Trash2, Volume2, X } from 'lucide-react';
 import type { StoredClip, TransitionType } from '../../types';
 import { useTranslation } from '../../i18n';
 import { ToolsMenu, type ToolView as EditorToolView } from './ToolsMenu';
 import { TransitionSettings } from './TransitionSettings';
+import { EffectsPanel } from './EffectsPanel';
 
 const TRANSITIONS: { type: TransitionType; label: string }[] = [
   { type: 'none', label: 'Brak' }, { type: 'fade', label: 'Fade' }, { type: 'slide', label: 'Slide' }, { type: 'wipe', label: 'Wipe' }, { type: 'push', label: 'Push' }, { type: 'cross-zoom', label: 'CrossZoom' }, { type: 'dreamy-zoom', label: 'DreamZoom' }, { type: 'linear-blur', label: 'Blur' }, { type: 'film-burn', label: 'FilmBurn' },
-];
-
-const EFFECT_PLACEHOLDERS = [
-  'Green Screen',
-  'Blur',
-  'Color Correction',
-  'Brightness / Contrast',
-  'Sharpen',
-  'Glow',
-  'Vignette',
-  'Noise Reduction',
 ];
 
 type SourceInfo = { name: string };
@@ -140,6 +130,6 @@ export const PropertiesPanel = ({ activeClip, clipIndex, fps, totalFrames, asset
         <Slider label={t('props.fadeOut')} value={(clip.audioFadeOutFrames ?? 0) / fps} min={0} max={5} step={0.1} suffix="s" onChange={(value) => patch({ audioFadeOutFrames: Math.round(value * fps) })} />
       </Section>
       <button type="button" onClick={() => onDeleteClip(clip.id)} className="flex items-center justify-center gap-2 rounded-lg bg-red-600/20 p-2.5 text-xs font-semibold text-red-400"><Trash2 size={14} />{clip.type === 'text' ? t('props.deleteText') : clip.type === 'audio' ? t('props.deleteAudio') : t('props.deleteClip')}</button>
-    </> : isOpen && view === 'transitions' ? <TransitionSettings activeClip={activeClip} clipIndex={clipIndex} transitionTypes={TRANSITIONS} minDuration={5} maxDuration={30} onSetTransitionType={onSetTransitionType} onSetTransitionDuration={onSetTransitionDuration} /> : isOpen && view === 'plugins' ? (pluginContent ?? <div className="flex flex-col gap-3"><div className="flex items-center gap-2"><Puzzle size={16} className="text-purple-400" /><span className="text-xs font-bold tracking-wider text-gray-300">{t('tools.pluginsTitle')}</span></div><p className="rounded bg-[#202124] p-3 text-xs text-gray-500">{t('tools.noPlugins')}</p>{onOpenPluginsModal && <button type="button" onClick={onOpenPluginsModal} className="flex items-center justify-center gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 p-2.5 text-xs font-semibold text-purple-300 hover:bg-purple-500/20 transition-colors"><Puzzle size={14} /> {t('tools.seePlugins')}</button>}</div>) : isOpen && view === 'effects' ? <div className="flex flex-col gap-3"><div className="flex items-center gap-2"><Wand2 size={16} className="text-blue-400" /><span className="text-xs font-bold tracking-wider text-gray-300">{t('tools.effectsTitle')}</span></div><p className="rounded bg-[#202124] p-3 text-xs text-gray-500">{t('tools.effectsPlaceholder')}</p><div className="grid gap-2">{EFFECT_PLACEHOLDERS.map((effect) => <div key={effect} className="flex items-center justify-between rounded-lg border border-[#2c2d33] bg-[#202124] px-3 py-2 text-xs text-gray-300"><span>{effect}</span><span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-2 py-0.5 text-[10px] font-semibold text-blue-300">{t('tools.placeholderBadge')}</span></div>)}</div></div> : isOpen ? <p className="rounded bg-[#202124] p-2 text-xs text-gray-500">{t('tools.placeholder')}</p> : <ToolsMenu onOpenProperties={onOpenProperties} onOpenTransitions={onOpenTransitions} onOpenAudio={onOpenAudio} onOpenAnimations={onOpenAnimations} onOpenEffects={onOpenEffects} onOpenPlugins={onOpenPlugins} />}
+    </> : isOpen && view === 'transitions' ? <TransitionSettings activeClip={activeClip} clipIndex={clipIndex} transitionTypes={TRANSITIONS} minDuration={5} maxDuration={30} onSetTransitionType={onSetTransitionType} onSetTransitionDuration={onSetTransitionDuration} /> : isOpen && view === 'plugins' ? (pluginContent ?? <div className="flex flex-col gap-3"><div className="flex items-center gap-2"><Puzzle size={16} className="text-purple-400" /><span className="text-xs font-bold tracking-wider text-gray-300">{t('tools.pluginsTitle')}</span></div><p className="rounded bg-[#202124] p-3 text-xs text-gray-500">{t('tools.noPlugins')}</p>{onOpenPluginsModal && <button type="button" onClick={onOpenPluginsModal} className="flex items-center justify-center gap-2 rounded-lg border border-purple-500/30 bg-purple-500/10 p-2.5 text-xs font-semibold text-purple-300 hover:bg-purple-500/20 transition-colors"><Puzzle size={14} /> {t('tools.seePlugins')}</button>}</div>) : isOpen && view === 'effects' ? <EffectsPanel clip={activeClip} onChange={(effects) => patch({ effects })} /> : isOpen ? <p className="rounded bg-[#202124] p-2 text-xs text-gray-500">{t('tools.placeholder')}</p> : <ToolsMenu onOpenProperties={onOpenProperties} onOpenTransitions={onOpenTransitions} onOpenAudio={onOpenAudio} onOpenAnimations={onOpenAnimations} onOpenEffects={onOpenEffects} onOpenPlugins={onOpenPlugins} />}
   </div>;
 };

@@ -63,6 +63,8 @@ export interface StoredClip {
   linkedClipId?: string;
   transitionIn: TransitionType;
   transitionDurationInFrames: number;
+  /** Video effects, applied in order. Video and image clips only. */
+  effects?: import('@revideeo/player').ClipEffect[];
 }
 
 export interface MediaAssetMeta {

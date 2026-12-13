@@ -13,3 +13,7 @@ export type {
   OutgoingTransition,
 } from './types.js';
 export type { ClipStyle } from './clipStyle.js';
+export { getEffectEngine, EffectEngine } from './effects/engine.js';
+export { effectRegistry, defaultEffect, activeEffects } from './effects/registry.js';
+export { parseEffect, parseEffectFile, EFFECT_FILE_FORMAT } from './effects/parse.js';
+export type { VideoEffect, EffectParam, ClipEffect } from './effects/types.js';

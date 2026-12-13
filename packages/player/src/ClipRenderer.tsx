@@ -2,6 +2,8 @@ import { useRef, useEffect, useMemo } from 'react';
 import type { PlayerClip, OutgoingTransition } from './types.js';
 import { computeClipStyle } from './clipStyle.js';
 import { mediaRegistry } from './mediaRegistry.js';
+import { EffectCanvas } from './EffectCanvas.js';
+import { activeEffects } from './effects/registry.js';
 
 interface ClipRendererProps {
   clip: PlayerClip;
@@ -16,6 +18,7 @@ interface ClipRendererProps {
 export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekVersion }: ClipRendererProps) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const imageRef = useRef<HTMLImageElement>(null);
 
   const seekGenerationRef = useRef(0);
   const lastSyncedGenerationRef = useRef(-1);
@@ -29,6 +32,7 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
   }, [clip.id, clip.type]);
 
   const imgCallbackRef = (el: HTMLImageElement | null) => {
+    imageRef.current = el;
     if (clip.type !== 'image') return;
     if (el) {
       mediaRegistry.register(clip.id, el);
@@ -125,8 +129,18 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
     );
   }
 
+  // With effects, the element only supplies pictures and the canvas on top of it is shown.
+  const effects = activeEffects(clip.effects);
+  const stacked: React.CSSProperties = { ...(style as React.CSSProperties), position: 'absolute', top: 0, left: 0 };
+  const mediaStyle: React.CSSProperties = effects.length > 0 ? { ...stacked, opacity: 0 } : (style as React.CSSProperties);
+
   if (clip.type === 'image') {
-    return <img ref={imgCallbackRef} src={clip.url ?? ''} style={style as React.CSSProperties} alt="" />;
+    return (
+      <>
+        <img ref={imgCallbackRef} src={clip.url ?? ''} style={mediaStyle} alt="" />
+        {effects.length > 0 && <EffectCanvas mediaRef={imageRef} effects={effects} time={frame / fps} style={stacked} />}
+      </>
+    );
   }
 
   if (clip.type === 'audio') {
@@ -140,13 +154,16 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
   }
 
   return (
-    <video
-      ref={videoRef}
-      src={clip.url}
-      muted={volume === 0}
-      loop={false}
-      style={style as React.CSSProperties}
-      preload="auto"
-    />
+    <>
+      <video
+        ref={videoRef}
+        src={clip.url}
+        muted={volume === 0}
+        loop={false}
+        style={mediaStyle}
+        preload="auto"
+      />
+      {effects.length > 0 && <EffectCanvas mediaRef={videoRef} effects={effects} time={frame / fps} style={stacked} />}
+    </>
   );
 };

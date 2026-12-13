@@ -37,6 +37,7 @@ import type {
 } from './types';
 import { PLUGIN_API_VERSION } from './types';
 import { PluginEventBus } from './eventBus';
+import { effectRegistry, parseEffect } from '@revideeo/player';
 import {
   markPluginInstalled,
   markPluginRemoved,
@@ -273,6 +274,15 @@ export class PluginRegistry {
     const effects: PluginEffectsAPI = {
       registerEffect: (effect: EffectDefinition) => {
         if (!hasPermission('effects:register')) return;
+        // Effects with a shader appear in the editor's effects panel.
+        if (effect.fragment !== undefined || effect.passes !== undefined) {
+          try {
+            effectRegistry.register(parseEffect(effect));
+          } catch (error) {
+            console.warn(`[PluginRegistry] Plugin "${pluginId}" registered an invalid effect:`, error);
+            return;
+          }
+        }
         this.snapshot.effects.push(effect);
         this.bus.emit('effects:changed');
       },

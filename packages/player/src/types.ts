@@ -1,3 +1,5 @@
+import type { ClipEffect } from './effects/types.js';
+
 export type ClipType = 'video' | 'text' | 'audio' | 'image';
 
 export type TransitionType =
@@ -41,6 +43,7 @@ export interface PlayerClip {
   readonly displayName?: string;
   readonly groupId?: string;
   readonly url?: string;
+  readonly effects?: readonly ClipEffect[];
   readonly text?: string;
   readonly fontSize?: number;
   readonly fontFamily?: string;

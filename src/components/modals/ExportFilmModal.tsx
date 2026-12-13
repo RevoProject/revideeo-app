@@ -30,6 +30,8 @@ import { RENDER_SERVER_BASE_URL } from '../../export/renderServerConfig';
 import { useRenderServersStatus, type RenderServerOption } from '../../export/useRenderServersStatus';
 import { useTranslation } from '../../i18n';
 
+const NO_SERVERS: RenderServerOption[] = [];
+
 export const ExportFilmModal = ({
   totalFrames,
   contentFrames,
@@ -40,6 +42,7 @@ export const ExportFilmModal = ({
   onClose,
   mobileUnavailable = false,
   ondaAvailable,
+  usesEffects = false,
 }: {
   totalFrames: number;
   contentFrames?: number;
@@ -58,6 +61,8 @@ export const ExportFilmModal = ({
   defaultName?: string;
   mobileUnavailable?: boolean;
   ondaAvailable: boolean;
+  /** The render server cannot apply video effects, so such films are rendered in the browser. */
+  usesEffects?: boolean;
 }) => {
   const [name, setName] = useState(defaultName ?? 'revideeo-film');
   const [format, setFormat] = useState<VideoExportFormat>('mp4');
@@ -79,7 +84,8 @@ export const ExportFilmModal = ({
       .filter((s) => s.url.trim())
       .map((s) => ({ url: s.url.trim(), label: s.alias?.trim() || s.url.trim() })),
   ].filter((server, index, all) => all.findIndex((other) => other.url === server.url) === index);
-  const { checking, available } = useRenderServersStatus(candidateServers, 5000, !busy, 'render');
+  const { checking, available: reachable } = useRenderServersStatus(candidateServers, 5000, !busy, 'render');
+  const available = usesEffects ? NO_SERVERS : reachable;
   const online = available.length >= 1;
 
   const [selectedTarget, setSelectedTarget] = useState<VideoExportTarget | null>(null);
@@ -231,6 +237,7 @@ export const ExportFilmModal = ({
                   </button>
                 ))}
               </div>
+              {usesEffects && <span className="text-[10px] text-amber-400">{t('export.effectsNeedOnda')}</span>}
               {selectedTarget?.kind === 'onda' && <span className="text-[10px] text-gray-500">{t('export.ondaDesc')}</span>}
             </div>
             <div className="flex flex-col gap-2">

@@ -21,6 +21,7 @@ import {
   type AudioCodec,
   type VideoCodec,
 } from 'mediabunny';
+import { activeEffects, effectRegistry, getEffectEngine } from '@revideeo/player';
 import type { StoredClip } from '../types';
 import type { VideoExportInput } from './videoExporter';
 
@@ -36,6 +37,8 @@ interface VisualAsset {
   input?: Input;
   sink?: VideoSampleSink;
   image?: ImageBitmap;
+  // Holds a decoded video frame while effects process it
+  frame?: HTMLCanvasElement;
   // Pre-computed draw properties for images
   drawWidth?: number;
   drawHeight?: number;
@@ -279,9 +282,11 @@ const drawClip = async (
     const x = prepared.textAlign === 'left' ? -prepared.boxWidth / 2 : prepared.textAlign === 'right' ? prepared.boxWidth / 2 : 0;
     context.fillText(prepared.clip.text ?? '', x, 0, prepared.boxWidth);
   } else if (prepared.asset?.image) {
+    const effects = activeEffects(prepared.clip.effects);
+    const image = prepared.asset.image;
     // Use pre-computed draw dimensions
     context.drawImage(
-      prepared.asset.image,
+      effects.length > 0 ? getEffectEngine()!.apply(image, image.width, image.height, effects, localFrame / fps) : image,
       prepared.asset.drawX ?? -prepared.boxWidth / 2,
       prepared.asset.drawY ?? -prepared.boxHeight / 2,
       prepared.asset.drawWidth ?? prepared.boxWidth,
@@ -300,7 +305,21 @@ const drawClip = async (
         const height = sample.displayHeight * ratio;
         const x = -prepared.boxWidth / 2 + (prepared.boxWidth - width) / 2;
         const y = -prepared.boxHeight / 2 + (prepared.boxHeight - height) / 2;
-        sample.draw(context, x, y, width, height);
+        const effects = activeEffects(prepared.clip.effects);
+        if (effects.length > 0) {
+          // Effects run on the source frame, as they do in the preview.
+          const frame = prepared.asset.frame ??= document.createElement('canvas');
+          if (frame.width !== sample.displayWidth || frame.height !== sample.displayHeight) {
+            frame.width = sample.displayWidth;
+            frame.height = sample.displayHeight;
+          }
+          const frameContext = frame.getContext('2d')!;
+          frameContext.clearRect(0, 0, frame.width, frame.height);
+          sample.draw(frameContext, 0, 0, frame.width, frame.height);
+          context.drawImage(getEffectEngine()!.apply(frame, frame.width, frame.height, effects, localFrame / fps), x, y, width, height);
+        } else {
+          sample.draw(context, x, y, width, height);
+        }
         sample.close();
       }
     }
@@ -366,6 +385,13 @@ const mixAudio = async (input: VideoExportInput, rangeStart: number, frameCount:
 
 export const exportVideoWithOnda = async (input: VideoExportInput): Promise<Blob> => {
   checkAborted(input.signal);
+  const effects = input.clips.flatMap((clip) => activeEffects(clip.effects));
+  if (effects.length > 0) {
+    // Never write a film that silently lacks its effects.
+    if (!getEffectEngine()) throw new Error('ONDA: WebGL is required to render video effects.');
+    const missing = effects.find((effect) => !effectRegistry.get(effect.effectId));
+    if (missing) throw new Error(`ONDA: missing video effect "${missing.effectId}". Import it or remove it from the clip.`);
+  }
   const config = getFormat(input.format);
   if (!await canEncodeVideo(config.videoCodec, { width: input.width, height: input.height })) {
     throw new Error(`ONDA: przeglądarka nie obsługuje kodeka ${config.videoCodec}.`);

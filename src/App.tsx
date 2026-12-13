@@ -11,7 +11,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { NativePlayer, type NativePlayerHandle } from '@revideeo/player';
+import { NativePlayer, activeEffects, type NativePlayerHandle } from '@revideeo/player';
 import {
   ArrowRightLeft,
   ArrowDown,
@@ -2770,6 +2770,7 @@ export default function ReVideeo() {
            fps={FPS}
            servers={settings.renderServers}
            ondaAvailable={isOndaSupported()}
+           usesEffects={clips.some((clip) => activeEffects(clip.effects).length > 0)}
            mobileUnavailable={isMobileDevice && !settings.mobileRenderEnabled}
            defaultName={`render-${serializeName(project?.name ?? '')}`}
           onExport={exportRenderedFilm}

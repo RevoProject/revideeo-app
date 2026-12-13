@@ -269,7 +269,11 @@ export interface EffectDefinition {
   id: string;
   name: string;
   icon?: string;
-  apply: (clip: StoredClip, frame: number) => React.CSSProperties;
+  apply?: (clip: StoredClip, frame: number) => React.CSSProperties;
+  /** A video effect: GLSL shader and its parameters, as in an effect file. */
+  fragment?: string;
+  passes?: string[];
+  params?: import('@revideeo/player').EffectParam[];
 }
 
 export interface FilterDefinition {

@@ -373,6 +373,8 @@ context.clips.split(id, frame);     // string | null
 
 ### Effects API (`context.effects`)
 
+An effect with a `fragment` (or `passes`) shader is a **video effect**: it appears in the effects panel and is applied in the preview and in the exported film. See [Video effects](./effects.md).
+
 ```typescript
 context.effects.registerEffect({
   id: 'my-plugin:glitch',
