@@ -4,7 +4,7 @@
  * See LICENSE file in the project root for full license information.
  */
 
-import type { StoredClip } from '../../../types';
+import type { StoredClip, TrackSettings } from '../../../types';
 
 interface Interval {
   start: number;
@@ -83,3 +83,16 @@ export const rippleDeleteClips = (
 
   return snapTransitions(remaining, new Set(intervalsByTrack.keys()));
 };
+
+export type NewTrackPosition = 'top' | 'bottom';
+
+// Track 0 is drawn at the bottom, so a new bottom track pushes every clip up by one.
+export const addEdgeTrack = (
+  clips: StoredClip[],
+  settings: TrackSettings[],
+  track: TrackSettings,
+  position: NewTrackPosition,
+): { clips: StoredClip[]; settings: TrackSettings[]; trackIndex: number } =>
+  position === 'top'
+    ? { clips, settings: [...settings, track], trackIndex: settings.length }
+    : { clips: clips.map((clip) => ({ ...clip, trackIndex: clip.trackIndex + 1 })), settings: [track, ...settings], trackIndex: 0 };

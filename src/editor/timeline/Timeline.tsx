@@ -17,6 +17,7 @@ import { TrackHeader } from './components/TrackHeader';
 import { useTimelineZoom } from './hooks/useTimelineZoom';
 import type { TimelineDrag } from './utils/timelineInteraction';
 import { shouldFollowPlayhead } from './utils/timelineGeometry';
+import type { NewTrackPosition } from './utils/timelineMutations';
 
 export interface TimelineAsset {
   sourceId: string;
@@ -37,6 +38,9 @@ const MAX_TRANSITION_DURATION = 30;
 const TRANSITION_NAMES: Record<string, string> = {
   fade: 'Fade', slide: 'Slide', wipe: 'Wipe', push: 'Push', 'cross-zoom': 'CrossZoom', 'dreamy-zoom': 'DreamZoom', 'linear-blur': 'Blur', 'film-burn': 'FilmBurn',
 };
+
+// Only clips from a single track can move to a new one together.
+const canMoveToNewTrack = (drag: TimelineDrag): boolean => drag.kind === 'clip' && new Set(drag.originals.map((original) => original.track)).size === 1;
 
 const groupByTrack = (clips: StoredClip[]): Map<number, StoredClip[]> => {
   const grouped = new Map<number, StoredClip[]>();
@@ -71,6 +75,9 @@ interface TimelineProps {
   onTransitionDrop: (id: string, frame: number) => void;
   onSelectTransition: (clipId: string, trackIndex: number) => void;
   onMediaDrop: (sourceId: string, trackIndex: number, frame: number) => void;
+  onMediaDropOnNewTrack: (sourceId: string, position: NewTrackPosition, frame: number) => void;
+  // Returns false when no track could be added.
+  onClipsDropOnNewTrack: (ids: string[], position: NewTrackPosition) => boolean;
   onToggleTrackSetting: (trackIndex: number, key: keyof TrackSettings) => void;
   onRenameTrack: (trackIndex: number, name: string) => void;
   onContextMenuClip: (event: React.MouseEvent, clipId: string) => void;
@@ -88,7 +95,7 @@ interface TimelineProps {
 export const Timeline = ({
   clips, markers, assets, totalFrames, currentFrame, fps, selectedClipIds, selectedTrack, trackCount, trackSettings,
   playerRef, isPlaying, onSeek, onSelectClip, onSelectClips, onSelectTrack, onSplit, onQuickTransition, onAddTrack,
-  onBeginEdit, onUpdateClipFromDrag, onTransitionResize, onTransitionDrop, onSelectTransition, onMediaDrop,
+  onBeginEdit, onUpdateClipFromDrag, onTransitionResize, onTransitionDrop, onSelectTransition, onMediaDrop, onMediaDropOnNewTrack, onClipsDropOnNewTrack,
   onToggleTrackSetting, onRenameTrack, onContextMenuClip, onContextMenuTrack, onContextMenuEmpty, onContextMenuTransition, onClearSelection,
   onOpenProperties, onOpenTransitions, onClipDragEnd, height, mobile = false,
 }: TimelineProps) => {
@@ -99,6 +106,8 @@ export const Timeline = ({
   const pinchRef = useRef<{ startDist: number; startZoom: number; startAreaWidth: number; playheadViewportX: number } | null>(null);
   const pendingScrollRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const rulerRef = useRef<HTMLDivElement>(null);
+  const [dropZone, setDropZone] = useState<NewTrackPosition | null>(null);
   const zoomRef = useRef(1);
   const previousFollowStateRef = useRef<{ frame: number; zoom: number } | null>(null);
   const MIN_ZOOM = mobile ? 0.125 : 0.25;
@@ -140,6 +149,16 @@ export const Timeline = ({
     return trackLayouts[trackLayouts.length - 1]?.trackIndex ?? 0;
   }, [totalTrackHeight, trackLayouts]);
 
+  // The ruler above the tracks and the empty space below them stand for a new track.
+  const newTrackZoneAt = useCallback((clientX: number, clientY: number): NewTrackPosition | null => {
+    const scroll = scrollRef.current?.getBoundingClientRect();
+    const ruler = rulerRef.current?.getBoundingClientRect();
+    const area = areaRef.current?.getBoundingClientRect();
+    if (!scroll || !ruler || !area) return null;
+    if (clientX < scroll.left || clientX > scroll.right || clientY < scroll.top || clientY > scroll.bottom) return null;
+    if (clientY < ruler.bottom) return 'top';
+    return clientY > area.top + totalTrackHeight ? 'bottom' : null;
+  }, [totalTrackHeight]);
   const seekFromEvent = (event: React.MouseEvent<HTMLElement> | React.PointerEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     onSeek(Math.max(0, Math.min(totalFrames, Math.round(((event.clientX - rect.left) / rect.width) * totalFrames))));
@@ -291,6 +310,7 @@ export const Timeline = ({
       }
       if (drag.kind === 'clip') {
         if (!drag.moved) { drag.moved = true; onBeginEdit(); }
+        setDropZone(canMoveToNewTrack(drag) ? newTrackZoneAt(event.clientX, event.clientY) : null);
         const newTrack = getTrackAtY(event.clientY - rect.top);
         const trackDelta = newTrack - drag.originalTrack;
         drag.originals.forEach((original, index) => {
@@ -329,8 +349,11 @@ export const Timeline = ({
     const onUp = (event: PointerEvent) => {
       const drag = dragRef.current;
       if (!drag || pinchingRef.current) return;
-      if (drag.kind === 'clip' && drag.moved && onClipDragEnd) {
-        onClipDragEnd(drag.clipId);
+      if (drag.kind === 'clip' && drag.moved) {
+        const zone = canMoveToNewTrack(drag) ? newTrackZoneAt(event.clientX, event.clientY) : null;
+        // A new track has nothing to overlap, so the usual clean-up is only needed otherwise.
+        if (!zone || !onClipsDropOnNewTrack(drag.clipIds, zone)) onClipDragEnd?.(drag.clipId);
+        setDropZone(null);
       }
       if (drag.kind === 'transition' && drag.moved && areaRef.current) {
         const rect = areaRef.current.getBoundingClientRect();
@@ -344,7 +367,7 @@ export const Timeline = ({
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
-  }, [areaWidth, clips, getSnapFrame, getTrackAtY, onBeginEdit, onClipDragEnd, onSelectClips, onTransitionDrop, onTransitionResize, onUpdateClipFromDrag, seekFromClientX, totalFrames, trackCount, trackLayouts]);
+  }, [areaWidth, clips, getSnapFrame, getTrackAtY, newTrackZoneAt, onBeginEdit, onClipDragEnd, onClipsDropOnNewTrack, onSelectClips, onTransitionDrop, onTransitionResize, onUpdateClipFromDrag, seekFromClientX, totalFrames, trackCount, trackLayouts]);
 
   const handleMediaDrop = (event: React.DragEvent, trackIndex: number) => {
     event.preventDefault();
@@ -353,6 +376,24 @@ export const Timeline = ({
     if (!sourceId) return;
     const rect = event.currentTarget.getBoundingClientRect();
     onMediaDrop(sourceId, trackIndex, Math.max(0, Math.round(((event.clientX - rect.left) / rect.width) * totalFrames)));
+  };
+
+  const handleNewTrackDragOver = (event: React.DragEvent) => {
+    if (!event.dataTransfer.types.includes('application/x-revideeo')) return;
+    const zone = newTrackZoneAt(event.clientX, event.clientY);
+    setDropZone(zone);
+    if (!zone) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+  };
+  const handleNewTrackDrop = (event: React.DragEvent) => {
+    setDropZone(null);
+    const zone = newTrackZoneAt(event.clientX, event.clientY);
+    const sourceId = event.dataTransfer.getData('application/x-revideeo');
+    const rect = areaRef.current?.getBoundingClientRect();
+    if (!zone || !sourceId || !rect) return;
+    event.preventDefault();
+    onMediaDropOnNewTrack(sourceId, zone, Math.max(0, Math.round(((event.clientX - rect.left) / rect.width) * totalFrames)));
   };
 
   const beginFadeDrag = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -389,17 +430,21 @@ export const Timeline = ({
         ref={scrollRef}
         className="flex-1 min-h-0 overflow-auto bg-[#141517] p-3"
         style={{ touchAction: mobile ? 'pan-x pan-y' : undefined }}
+        onDragOver={handleNewTrackDragOver}
+        onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropZone(null); }}
+        onDrop={handleNewTrackDrop}
         onTouchStart={mobile ? onTouchStart : undefined}
         onTouchMove={mobile ? onTouchMove : undefined}
         onTouchEnd={mobile ? onTouchEnd : undefined}
       >
-        <div className={mobile ? 'flex min-w-0 w-full' : 'flex min-w-[560px]'} style={{ height: totalTrackHeight + 32 }}>
+        <div className={mobile ? 'flex min-w-0 w-full' : 'flex min-w-[560px]'} style={{ height: totalTrackHeight + 32 + 48 }}>
            <div className={`flex flex-col gap-2 shrink-0 ${mobile ? 'w-12 mr-1' : 'w-40 mr-1.5'}`}>
              <div className="sticky -top-3 z-[45] flex h-8 shrink-0 items-center justify-end bg-[#141517]"><button type="button" onClick={onQuickTransition} title={t('timeline.insertTransition')} className="flex h-8 w-8 items-center justify-center rounded-md bg-[#202124] text-gray-400 transition-colors hover:bg-[#2a2b30] hover:text-blue-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><ArrowRightLeft size={14} /></button></div>
             {trackLayouts.map((layout) => <TrackHeader key={layout.trackIndex} trackIndex={layout.trackIndex} height={layout.height} mobile={mobile} showControls={!mobile} settings={trackSettings[layout.trackIndex]} selected={selectedTrack === layout.trackIndex} onSelect={() => onSelectTrack(layout.trackIndex)} onToggle={(key) => onToggleTrackSetting(layout.trackIndex, key)} onRename={(name) => onRenameTrack(layout.trackIndex, name)} onContextMenu={(event) => onContextMenuTrack(event, layout.trackIndex)} />)}
           </div>
           <div className="relative min-w-0 flex-1">
-            <div className="sticky -top-3 z-[45]">
+            <div ref={rulerRef} className="sticky -top-3 z-[45]">
+              {dropZone === 'top' && <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-md border border-dashed border-blue-400 bg-[#16233f] text-[11px] font-semibold text-blue-200">{t('timeline.newTrack')}</div>}
               <TimelineRuler totalFrames={totalFrames} fps={fps} zoom={timelineZoom} onPointerDown={() => onClearSelection()} onDoubleClick={(event) => { seekFromEvent(event); onClearSelection(); }}>
                 <button type="button" aria-label={t('timeline.playhead')} onPointerDown={(event) => { event.stopPropagation(); dragRef.current = { kind: 'playhead', startX: event.clientX, moved: false }; seekFromClientX(event.clientX); }} className="absolute bottom-0 z-10 flex h-6 w-5 -translate-x-1/2 cursor-ew-resize items-end justify-center" style={{ left: pct(currentFrame) }}><span className="h-4 w-[13px] bg-[#ff5a5f] [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" /></button>
               </TimelineRuler>
@@ -419,6 +464,7 @@ export const Timeline = ({
               {markers.map((marker) => <button key={marker.id} type="button" onPointerDown={(event) => event.stopPropagation()} onClick={() => onSeek(marker.frame)} title={t('timeline.marker', { frame: String(marker.frame) })} className="absolute top-0 bottom-0 z-20 w-4 -translate-x-1/2" style={{ left: pct(marker.frame) }}><span className="absolute top-0 left-1/2 h-4 w-0.5 -translate-x-1/2 bg-amber-400" /><span className="absolute top-0 left-1/2 -translate-x-1/2 rounded-b bg-amber-400 px-1 text-[9px] font-bold text-black">T</span></button>)}
               {snapGuideFrame !== null && <div className="pointer-events-none absolute top-0 bottom-0 z-20 w-px bg-blue-300/80" style={{ left: pct(snapGuideFrame) }} />}
               <div data-testid="timeline-playhead" className="pointer-events-none absolute top-0 bottom-0 z-30 w-px -translate-x-1/2 bg-[#ff5a5f]" style={{ left: pct(currentFrame) }} />
+              {dropZone === 'bottom' && <div className="pointer-events-none absolute inset-x-0 z-20 flex h-10 items-center justify-center rounded-lg border border-dashed border-blue-400 bg-blue-500/15 text-[11px] font-semibold text-blue-200" style={{ top: totalTrackHeight + TRACK_GAP }}>{t('timeline.newTrack')}</div>}
               {!mobile && selectionBox && <div className="pointer-events-none absolute z-40 border border-blue-400 bg-blue-500/15" style={selectionBox} />}
               {transitionDragLabel && (
                 <div
