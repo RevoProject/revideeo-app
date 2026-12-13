@@ -16,9 +16,10 @@ interface ClipTrimHandlesProps {
 export const ClipTrimHandles = ({ disabled, selected, onTrimLeftPointerDown, onTrimRightPointerDown }: ClipTrimHandlesProps) => {
   const { t } = useTranslation();
   if (disabled) return null;
-  // Shown on hover, and on the selected clip for touch screens.
-  const visibility = selected ? 'opacity-100' : 'opacity-0 group-hover:!opacity-100';
-  const grip = `absolute top-0 bottom-0 z-30 flex w-2 cursor-ew-resize items-center justify-center bg-white/85 transition-opacity group-has-[button:hover]:!opacity-0 hover:bg-white ${visibility}`;
+  // Shown on hover, and on the selected clip for touch screens. Not rendered otherwise:
+  // hundreds of transparent handles would still be composited on every frame of playback.
+  const visibility = selected ? 'flex' : 'hidden [.group:hover_&]:flex';
+  const grip = `absolute top-0 bottom-0 z-30 w-2 cursor-ew-resize items-center justify-center bg-white/85 group-has-[button:hover]:!opacity-0 hover:bg-white ${visibility}`;
   const notch = <span className="pointer-events-none h-3 w-px bg-black/50" />;
   return (
     <>

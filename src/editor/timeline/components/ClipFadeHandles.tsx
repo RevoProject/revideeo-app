@@ -20,13 +20,13 @@ export const ClipFadeHandles = ({ disabled, selected, fadeIn, fadeOut, onFadeInP
   const { t } = useTranslation();
   if (disabled) return null;
   // Shown on hover, and on the selected clip for touch screens.
-  const visibility = selected ? 'opacity-100' : 'opacity-0 group-hover:!opacity-100';
-  // A 16px target around a 9px dot, placed where the fade ends.
-  const handle = `absolute top-[18px] z-40 flex h-4 w-4 cursor-ew-resize items-center justify-center transition-opacity after:h-[9px] after:w-[9px] after:rounded-full after:border after:border-black/40 after:bg-white after:content-[''] hover:after:scale-125 ${visibility}`;
+  const visibility = selected ? 'flex' : 'hidden [.group:hover_&]:flex';
+  // A 16px target around a 9px dot, placed where the fade ends, clear of the trim grip at the edge.
+  const handle = `absolute top-[18px] z-40 h-4 w-4 cursor-ew-resize items-center justify-center after:h-[9px] after:w-[9px] after:rounded-full after:border after:border-black/40 after:bg-white after:content-[''] hover:after:scale-125 ${visibility}`;
   return (
     <>
-      <button type="button" data-fade-handle="in" onPointerDown={onFadeInPointerDown} style={{ left: `max(8px, ${fadeIn}%)` }} className={`-translate-x-1/2 ${handle}`} title={t('timeline.fadeIn')} aria-label={t('timeline.fadeIn')} />
-      <button type="button" data-fade-handle="out" onPointerDown={onFadeOutPointerDown} style={{ right: `max(8px, ${fadeOut}%)` }} className={`translate-x-1/2 ${handle}`} title={t('timeline.fadeOut')} aria-label={t('timeline.fadeOut')} />
+      <button type="button" data-fade-handle="in" onPointerDown={onFadeInPointerDown} style={{ left: `max(16px, ${fadeIn}%)` }} className={`-translate-x-1/2 ${handle}`} title={t('timeline.fadeIn')} aria-label={t('timeline.fadeIn')} />
+      <button type="button" data-fade-handle="out" onPointerDown={onFadeOutPointerDown} style={{ right: `max(16px, ${fadeOut}%)` }} className={`translate-x-1/2 ${handle}`} title={t('timeline.fadeOut')} aria-label={t('timeline.fadeOut')} />
     </>
   );
 };
