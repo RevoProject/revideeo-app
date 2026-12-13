@@ -96,6 +96,7 @@ body {
 /* Sliders (RangeInput): a thin track, filled between --from and --to (0 to 1). */
 .range {
   --thumb: 12px;
+  --track: 4.5px;
   --fill-start: calc((var(--thumb) / 2 + (100% - var(--thumb)) * var(--from, 0)) * var(--inset, 0));
   --fill-end: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--to, 0));
   appearance: none;
@@ -117,14 +118,14 @@ body {
 }
 
 .range::-webkit-slider-runnable-track {
-  height: 3px;
-  border-radius: 2px;
+  height: var(--track);
+  border-radius: 999px;
   background: linear-gradient(to right, #474b57 var(--fill-start), #3b82f6 var(--fill-start) var(--fill-end), #474b57 var(--fill-end));
 }
 
 .range::-moz-range-track {
-  height: 3px;
-  border-radius: 2px;
+  height: var(--track);
+  border-radius: 999px;
   background: linear-gradient(to right, #474b57 var(--fill-start), #3b82f6 var(--fill-start) var(--fill-end), #474b57 var(--fill-end));
 }
 
@@ -133,7 +134,7 @@ body {
   box-sizing: border-box;
   width: var(--thumb);
   height: var(--thumb);
-  margin-top: calc((3px - var(--thumb)) / 2);
+  margin-top: calc((var(--track) - var(--thumb)) / 2);
   border: 2px solid #3b82f6;
   border-radius: 50%;
   background: #fff;
