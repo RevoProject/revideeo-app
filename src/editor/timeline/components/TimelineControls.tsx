@@ -58,7 +58,8 @@ export const TimelineControls = ({
       if (seekbarRef.current) seekbarRef.current.value = String(currentFrame);
       if (frameLabelRef.current) frameLabelRef.current.textContent = String(currentFrame);
     }
-  }, [currentFrame, isPlaying]);
+    // The label is a new, empty element each time the frame view comes back.
+  }, [currentFrame, isPlaying, showTimecode, editingPosition]);
 
   return (
     <div className={`${mobile ? 'h-10 px-2 gap-2' : 'h-12 px-4 gap-3'} flex items-center border-b border-[#222429] text-xs`}>
