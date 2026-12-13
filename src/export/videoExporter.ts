@@ -74,10 +74,14 @@ export const correctAssetDurationsBeforeExport = async (
 
 import { exportVideoViaRenderServer, exportVideoViaManifest, ManifestEndpointUnavailableError } from './renderClient';
 
+/** Whether the clip uses something that only the browser renderer can draw. */
+export const needsBrowserRender = (clip: StoredClip): boolean =>
+  Boolean(clip.effects?.some((effect) => effect.enabled !== false)) || Object.keys(clip.keyframes ?? {}).length > 0;
+
 export const exportVideo = async (input: VideoExportInput): Promise<Blob> => {
   checkAborted(input.signal);
-  // The render server does not know effects, so clips that use them are rendered here.
-  if (input.target?.kind === 'onda' || input.clips.some((clip) => clip.effects?.some((effect) => effect.enabled !== false))) {
+  // The render server does not know effects or keyframes, so such films are rendered here.
+  if (input.target?.kind === 'onda' || input.clips.some(needsBrowserRender)) {
     const { exportVideoWithOnda } = await import('./ondaRenderer');
     return exportVideoWithOnda(input);
   }

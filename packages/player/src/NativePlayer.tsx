@@ -1,3 +1,4 @@
+import { animateClip } from './keyframes.js';
 import { useRef, useEffect, forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import type { NativePlayerProps, NativePlayerHandle, PlayerClip, OutgoingTransition } from './types.js';
 import { ClipRenderer } from './ClipRenderer.js';
@@ -224,6 +225,7 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
                   displayFrame < clip.offsetInTimeline + clip.durationInFrames;
 
                 const next = trackClips[index + 1];
+                const shown = animateClip(clip, displayFrame - clip.offsetInTimeline);
                 const outgoing: OutgoingTransition | undefined =
                   next &&
                   next.offsetInTimeline < clip.offsetInTimeline + clip.durationInFrames
@@ -235,8 +237,8 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
 
                 const isMedia = clip.type !== 'text' && clip.type !== 'audio';
                 const scaledClip: PlayerClip = isMedia
-                  ? { ...clip, scale: (clip.scale ?? 1) * clipScale }
-                  : clip;
+                  ? { ...shown, scale: (shown.scale ?? 1) * clipScale }
+                  : shown;
 
                 const localFrame = displayFrame - clip.offsetInTimeline;
 

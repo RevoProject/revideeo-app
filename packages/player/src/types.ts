@@ -44,6 +44,7 @@ export interface PlayerClip {
   readonly groupId?: string;
   readonly url?: string;
   readonly effects?: readonly ClipEffect[];
+  readonly keyframes?: import('./keyframes.js').Keyframes;
   readonly text?: string;
   readonly fontSize?: number;
   readonly fontFamily?: string;

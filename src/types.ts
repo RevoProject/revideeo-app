@@ -65,6 +65,8 @@ export interface StoredClip {
   transitionDurationInFrames: number;
   /** Video effects, applied in order. Video and image clips only. */
   effects?: import('@revideeo/player').ClipEffect[];
+  /** Animated properties, see `animateClip`. */
+  keyframes?: import('@revideeo/player').Keyframes;
 }
 
 export interface MediaAssetMeta {

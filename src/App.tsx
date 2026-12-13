@@ -11,7 +11,8 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { NativePlayer, activeEffects, type NativePlayerHandle } from '@revideeo/player';
+import { needsBrowserRender } from './export/videoExporter';
+import { NativePlayer, animateClip, keyframeEdit, type NativePlayerHandle } from '@revideeo/player';
 import {
   ArrowRightLeft,
   ArrowDown,
@@ -714,6 +715,9 @@ export default function ReVideeo() {
     ? clips.find((clip) => clip.id === selectedClipId) ?? clipUnderPlayhead
     : clipUnderPlayhead;
   const activeAsset = activeClip ? assets.find((asset) => asset.sourceId === activeClip.sourceId) : undefined;
+  const activeLocalFrame = activeClip ? Math.max(0, Math.min(activeClip.durationInFrames - 1, currentFrame - activeClip.offsetInTimeline)) : 0;
+  // The panels and the preview handles show animated values as they are under the playhead.
+  const shownClip = activeClip ? animateClip(activeClip, activeLocalFrame) : null;
   // Position of the clip on its track: the number of clips that start before it.
   const activeClipIndex = activeClip
     ? clips.reduce((count, c) => count + (c.trackIndex === activeClip.trackIndex && c.offsetInTimeline < activeClip.offsetInTimeline ? 1 : 0), 0)
@@ -921,12 +925,21 @@ export default function ReVideeo() {
   }, [dirty]);
 
   // --- Clip mutations ---
+  const playheadRef = useRef(currentFrame);
+  playheadRef.current = currentFrame;
+  // Edits of animated properties become keyframes on the frame under the playhead.
+  const toKeyframes = useCallback((clip: StoredClip, patch: Partial<StoredClip>) => {
+    const localFrame = Math.max(0, Math.min(clip.durationInFrames - 1, playheadRef.current - clip.offsetInTimeline));
+    return keyframeEdit(clip, patch, localFrame);
+  }, []);
+
   const updateClip = useCallback(
-    (id: string, patch: Partial<StoredClip>) => {
+    (id: string, edit: Partial<StoredClip>) => {
       const current = clipsRef.current.find((clip) => clip.id === id);
-      if (!current || isTrackLocked(current.trackIndex) || (patch.trackIndex !== undefined && isTrackLocked(patch.trackIndex))) {
+      if (!current || isTrackLocked(current.trackIndex) || (edit.trackIndex !== undefined && isTrackLocked(edit.trackIndex))) {
         return;
       }
+      const patch = toKeyframes(current, edit);
       beginEdit();
       if (patch.durationInFrames !== undefined && patch.durationInFrames !== current.durationInFrames) {
         const delta = patch.durationInFrames - current.durationInFrames;
@@ -969,15 +982,16 @@ export default function ReVideeo() {
       }
       setDirty(true);
     },
-    [beginEdit, isTrackLocked],
+    [beginEdit, isTrackLocked, toKeyframes],
   );
 
   const applyClipDrag = useCallback(
-    (id: string, patch: Partial<StoredClip>) => {
+    (id: string, edit: Partial<StoredClip>) => {
       const current = clipsRef.current.find((clip) => clip.id === id);
-      if (!current || isTrackLocked(current.trackIndex) || (patch.trackIndex !== undefined && isTrackLocked(patch.trackIndex))) {
+      if (!current || isTrackLocked(current.trackIndex) || (edit.trackIndex !== undefined && isTrackLocked(edit.trackIndex))) {
         return;
       }
+      const patch = toKeyframes(current, edit);
       if (patch.durationInFrames !== undefined && patch.durationInFrames !== current.durationInFrames) {
         const delta = patch.durationInFrames - current.durationInFrames;
         const oldEnd = current.offsetInTimeline + current.durationInFrames;
@@ -1016,18 +1030,19 @@ export default function ReVideeo() {
       }
       setDirty(true);
     },
-    [isTrackLocked],
+    [isTrackLocked, toKeyframes],
   );
 
   const applyClipPreset = useCallback(
-    (id: string, patch: Partial<StoredClip>) => {
+    (id: string, edit: Partial<StoredClip>) => {
       const current = clipsRef.current.find((clip) => clip.id === id);
       if (!current || isTrackLocked(current.trackIndex)) return;
       beginEdit();
+      const patch = toKeyframes(current, edit);
       setClips((previous) => previous.map((clip) => (clip.id === id ? { ...clip, ...patch } : clip)));
       setDirty(true);
     },
-    [beginEdit, isTrackLocked],
+    [beginEdit, isTrackLocked, toKeyframes],
   );
 
   const handleClipDragEnd = useCallback(
@@ -2327,14 +2342,16 @@ export default function ReVideeo() {
             recentExports={recentExports}
             onDownloadRecent={downloadRecentExport}
             onDeleteRecent={removeRecentExport}
-             preview={<div className="flex h-full items-center justify-center bg-black p-3"><div className={`relative overflow-hidden rounded-lg border border-[#2c2d33] bg-black ${project.config.orientation === '9:16' ? 'aspect-[9/16] h-full max-w-full' : 'aspect-video w-full'}`}><NativePlayer ref={playerRef} clips={clipsForPlayer} trackSettings={trackSettings} compositionWidth={getPreset(project.config.resolutionLabel, project.config.orientation).width} compositionHeight={getPreset(project.config.resolutionLabel, project.config.orientation).height} durationInFrames={totalFrames} fps={FPS} currentFrame={currentFrame} onFrameChange={setCurrentFrame} onPlayStateChange={setIsPlaying} style={{ width: '100%', height: '100%' }} /><PreviewTransformOverlay clip={showTransformOverlay ? activeClip : null}               trackName={trackSettings[activeClip?.trackIndex ?? 0]?.name ?? t('timeline.track', { index: '1' })}
+             preview={<div className="flex h-full items-center justify-center bg-black p-3"><div className={`relative overflow-hidden rounded-lg border border-[#2c2d33] bg-black ${project.config.orientation === '9:16' ? 'aspect-[9/16] h-full max-w-full' : 'aspect-video w-full'}`}><NativePlayer ref={playerRef} clips={clipsForPlayer} trackSettings={trackSettings} compositionWidth={getPreset(project.config.resolutionLabel, project.config.orientation).width} compositionHeight={getPreset(project.config.resolutionLabel, project.config.orientation).height} durationInFrames={totalFrames} fps={FPS} currentFrame={currentFrame} onFrameChange={setCurrentFrame} onPlayStateChange={setIsPlaying} style={{ width: '100%', height: '100%' }} /><PreviewTransformOverlay clip={showTransformOverlay ? shownClip : null}               trackName={trackSettings[activeClip?.trackIndex ?? 0]?.name ?? t('timeline.track', { index: '1' })}
               compositionWidth={getPreset(project.config.resolutionLabel, project.config.orientation).width}
               compositionHeight={getPreset(project.config.resolutionLabel, project.config.orientation).height} onBeginEdit={beginEdit} onUpdate={(patch) => activeClip && applyClipDrag(activeClip.id, patch)} /></div></div>}
              media={<MediaPanelView mobile assets={assets} loading={mediaImport} selectedTrack={selectedTrack} trackCount={project.trackCount} onSelectTrack={setSelectedTrack} onFilesSelected={handleFilesSelected} onFilesDropped={handleFilesDropped} onPlaceAsset={handlePlaceAsset} onAddText={addTextLayer} onContextMenuAsset={(event, sourceId) => showContextMenu(event, { kind: 'asset', sourceId })} />}
             renderTools={(view, onClose) => (
               <PropertiesPanelView
                 mobile
-                 activeClip={activeClip}
+                 activeClip={shownClip}
+           playheadFrame={activeLocalFrame}
+           onSeek={seekTo}
                  asset={activeAsset ? { name: activeAsset.name } : undefined}
                  clipIndex={activeClipIndex}
                  totalFrames={totalFrames}
@@ -2457,7 +2474,7 @@ export default function ReVideeo() {
               style={{ width: '100%', height: '100%' }}
             />
             <PreviewTransformOverlay
-              clip={showTransformOverlay ? activeClip : null}
+              clip={showTransformOverlay ? shownClip : null}
               trackName={trackSettings[activeClip?.trackIndex ?? 0]?.name ?? t('timeline.track', { index: '1' })}
               compositionWidth={project ? getPreset(project.config.resolutionLabel, project.config.orientation).width : 720}
               compositionHeight={project ? getPreset(project.config.resolutionLabel, project.config.orientation).height : 1280}
@@ -2475,7 +2492,9 @@ export default function ReVideeo() {
         </div>
 
         <PropertiesPanelView
-           activeClip={activeClip}
+           activeClip={shownClip}
+           playheadFrame={activeLocalFrame}
+           onSeek={seekTo}
            asset={activeAsset ? { name: activeAsset.name } : undefined}
            clipIndex={activeClipIndex}
            totalFrames={totalFrames}
@@ -2770,7 +2789,7 @@ export default function ReVideeo() {
            fps={FPS}
            servers={settings.renderServers}
            ondaAvailable={isOndaSupported()}
-           usesEffects={clips.some((clip) => activeEffects(clip.effects).length > 0)}
+           usesEffects={clips.some(needsBrowserRender)}
            mobileUnavailable={isMobileDevice && !settings.mobileRenderEnabled}
            defaultName={`render-${serializeName(project?.name ?? '')}`}
           onExport={exportRenderedFilm}

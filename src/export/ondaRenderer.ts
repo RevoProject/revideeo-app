@@ -21,7 +21,7 @@ import {
   type AudioCodec,
   type VideoCodec,
 } from 'mediabunny';
-import { activeEffects, effectRegistry, getEffectEngine } from '@revideeo/player';
+import { activeEffects, animateClip, effectRegistry, getEffectEngine } from '@revideeo/player';
 import type { StoredClip } from '../types';
 import type { VideoExportInput } from './videoExporter';
 
@@ -213,13 +213,29 @@ const getOutgoingProgress = (localFrame: number, clip: StoredClip, next: StoredC
   return Math.max(0, Math.min(1, (localFrame - outStart) / next.transitionDurationInFrames));
 };
 
+// Animated properties replace the values prepared once per clip.
+const animatePrepared = (prepared: PreparedClip, localFrame: number, width: number, height: number): PreparedClip => {
+  if (!prepared.clip.keyframes) return prepared;
+  const clip = animateClip(prepared.clip, localFrame);
+  return {
+    ...prepared,
+    clip,
+    centerX: width / 2 + clip.posX,
+    centerY: height / 2 + (clip.posY ?? 0),
+    rotation: clip.rotation ?? 0,
+    baseScale: clip.scale,
+    baseOpacity: clip.opacity ?? 1,
+  };
+};
+
 const drawClip = async (
   context: CanvasRenderingContext2D,
-  prepared: PreparedClip,
+  still: PreparedClip,
   localFrame: number,
   fps: number,
 ): Promise<void> => {
-  if (localFrame < 0 || localFrame >= prepared.durationInFrames) return;
+  if (localFrame < 0 || localFrame >= still.durationInFrames) return;
+  const prepared = animatePrepared(still, localFrame, context.canvas.width, context.canvas.height);
 
   // Compute transition states
   const inProgress = prepared.hasTransitionIn ? getTransitionProgress(localFrame, prepared.transitionInDuration) : 1;
