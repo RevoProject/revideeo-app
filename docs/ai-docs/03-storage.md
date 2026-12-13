@@ -62,24 +62,18 @@ Deletes a recent export.
 ### `markRecentExportDownloaded(id): Promise<void>`
 Sets the `downloaded` flag of an export.
 
-## Blob Conversion
-
-### `blobToDataUrl(blob): Promise<string>`
-Converts Blob to data URL (base64).
-
-### `dataUrlToBlob(dataUrl): Promise<Blob>`
-Converts data URL back to Blob.
-
 ## File Import/Export
 
-### `exportProjectFile(project, media): Promise<void>`
+The `.reevproj` file is read and written in pieces (`src/projectFile.ts`), because one browser string holds about 512 MB at most. Progress is reported as a number from 0 to 1.
+
+### `exportProjectFile(project, media, onProgress?): Promise<void>`
 Creates and downloads a `.reevproj` file.
 
-### `readProjectFile(file): Promise<{ project, media }>`
-Reads and validates a `.reevproj` file.
+### `readProjectFile(blob, onProgress?): Promise<{ project, media }>`
+Reads a `.reevproj` file and verifies its checksum.
 
-### `createProjectPayload(project, media): Promise<ExportFile>`
-Creates the JSON payload without downloading.
+### `createProjectFile(project, media, onProgress?): Promise<Blob>`
+Creates the file content without downloading it.
 
 ## Utilities
 
