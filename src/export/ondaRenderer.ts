@@ -253,7 +253,7 @@ const drawClip = async (
   // Fades
   const fadeIn = prepared.fadeInFrames > 0 ? Math.min(1, localFrame / prepared.fadeInFrames) : 1;
   const fadeOut = prepared.fadeOutFrames > 0 ? Math.min(1, (prepared.durationInFrames - localFrame) / prepared.fadeOutFrames) : 1;
-  opacity *= prepared.baseOpacity * fadeIn * fadeOut;
+  opacity *= fadeIn * fadeOut;
 
   if (opacity <= 0) return;
 

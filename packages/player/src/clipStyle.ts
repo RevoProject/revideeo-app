@@ -16,7 +16,10 @@ export function computeClipStyle(
   clip: PlayerClip,
   outgoing: OutgoingTransition | undefined,
   frame: number,
+  /** Screen size of one composition pixel, when the composition is shown scaled. */
+  pixel?: string,
 ): ClipStyle {
+  const position = (value: number) => (pixel ? `calc(${value} * ${pixel})` : `${value}px`);
   const duration = clip.durationInFrames;
   const transition = clip.transitionIn;
   const transitionDuration = clip.transitionDurationInFrames;
@@ -92,7 +95,7 @@ export function computeClipStyle(
     : undefined;
 
   return {
-    transform: `translateX(${clip.posX}px) translateY(${clip.posY ?? 0}px) translateX(${translateX}%) rotate(${clip.rotation ?? 0}deg) scale(${scale})`,
+    transform: `translateX(${position(clip.posX)}) translateY(${position(clip.posY ?? 0)}) translateX(${translateX}%) rotate(${clip.rotation ?? 0}deg) scale(${scale})`,
     transformOrigin: 'center center',
     opacity: opacity * (clip.opacity ?? 1) * fadeIn * fadeOut,
     filter: blur > 0 ? `blur(${blur}px)` : undefined,

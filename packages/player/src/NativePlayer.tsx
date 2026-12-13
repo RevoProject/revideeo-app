@@ -196,6 +196,7 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
           backgroundColor: '#000',
           position: 'relative',
           overflow: 'hidden',
+          containerType: 'size',
           ...style,
         }}
       >
@@ -209,6 +210,7 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
                 position: 'absolute',
                 inset: 0,
                 zIndex: trackIndex,
+                ['--px' as string]: `calc(100cqw / ${compositionWidth})`,
                 opacity: hidden ? 0 : 1,
                 pointerEvents: hidden ? 'none' : undefined,
               }}

@@ -41,7 +41,7 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
     }
   };
 
-  const style = useMemo(() => computeClipStyle(clip, outgoing, frame), [clip, outgoing, frame]);
+  const style = useMemo(() => computeClipStyle(clip, outgoing, frame, 'var(--px, 1px)'), [clip, outgoing, frame]);
 
   const audioFadeIn = clip.audioFadeInFrames
     ? Math.min(1, frame / clip.audioFadeInFrames)
