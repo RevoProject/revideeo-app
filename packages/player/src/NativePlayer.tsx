@@ -4,6 +4,7 @@ import type { NativePlayerProps, NativePlayerHandle, PlayerClip, OutgoingTransit
 import { ClipRenderer } from './ClipRenderer.js';
 
 const PREWARM_FRAMES = 30;
+const REPORT_INTERVAL_MS = 60;
 
 const groupByTrack = (clips: readonly PlayerClip[]): Map<number, PlayerClip[]> => {
   const grouped = new Map<number, PlayerClip[]>();
@@ -71,8 +72,9 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
     const updateDOM = (frame: number, total: number) => {
       const seekbar = document.querySelector<HTMLInputElement>('[data-testid="timeline-seekbar"]');
       if (seekbar) seekbar.value = String(frame);
-      const playhead = document.querySelector<HTMLDivElement>('[data-testid="timeline-playhead"]');
-      if (playhead) playhead.style.left = `${(frame / total) * 100}%`;
+      for (const playhead of document.querySelectorAll<HTMLElement>('[data-testid="timeline-playhead"], [data-testid="timeline-playhead-handle"]')) {
+        playhead.style.left = `${(frame / total) * 100}%`;
+      }
       const frameLabel = document.querySelector<HTMLSpanElement>('[data-testid="timeline-frame-label"]');
       if (frameLabel) frameLabel.textContent = String(frame);
     };
@@ -84,7 +86,8 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
       }
 
       lastTimeRef.current = performance.now();
-      let frameCount = 0;
+      let shownFrame = Math.floor(frameRef.current);
+      let reportedAt = 0;
 
       const loop = () => {
         if (!playingRef.current) return;
@@ -108,12 +111,16 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
         const newFrame = Math.floor(next);
         frameRef.current = next;
 
-        updateDOM(newFrame, durationInFrames);
-
-        frameCount++;
-        setDisplayFrame(newFrame);
-        if (frameCount % 2 === 0) {
-          onFrameChange(newFrame);
+        // Screens refresh more often than the film changes: touch the page only for a new frame.
+        if (newFrame !== shownFrame) {
+          shownFrame = newFrame;
+          updateDOM(newFrame, durationInFrames);
+          setDisplayFrame(newFrame);
+          // The rest of the editor re-renders as a whole, so it follows less often.
+          if (now - reportedAt >= REPORT_INTERVAL_MS) {
+            reportedAt = now;
+            onFrameChange(newFrame);
+          }
         }
 
         rafRef.current = requestAnimationFrame(loop);

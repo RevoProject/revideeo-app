@@ -15,11 +15,12 @@ export const ClipThumbnailStrip = ({ clipId, thumbnails, trimStart, trimEnd }: C
   if (thumbnails.length === 0) return null;
   // A still picture has one thumbnail, repeated along the clip.
   if (thumbnails.length === 1) {
-    return <div data-still className="pointer-events-none absolute inset-0 bg-left bg-repeat-x opacity-90" style={{ backgroundImage: `url(${thumbnails[0]})`, backgroundSize: 'auto 100%' }} />;
+    return <div data-still className="pointer-events-none absolute inset-0 bg-left bg-repeat-x" style={{ backgroundImage: `url(${thumbnails[0]})`, backgroundSize: 'auto 100%' }} />;
   }
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-90">
-      <div className="flex h-full" style={{ width: `${100 / (trimEnd - trimStart)}%`, transform: `translateX(-${trimStart * 100}%)` }}>
+    // No transform or opacity: each would be one more thing to composite for every clip, every frame.
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="flex h-full" style={{ width: `${100 / (trimEnd - trimStart)}%`, marginLeft: `-${(trimStart / (trimEnd - trimStart)) * 100}%` }}>
         {thumbnails.map((thumbnail, index) => (
           <img key={`${clipId}-thumbnail-${index}`} src={thumbnail} alt="" className="h-full min-w-0 flex-1 object-cover" />
         ))}
