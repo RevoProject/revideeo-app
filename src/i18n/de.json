@@ -653,5 +653,7 @@
   "animation.paste": "Einfügen",
   "animation.reverse": "Umkehren",
   "animation.clear": "Entfernen",
-  "timeline.keyframeAt": "Keyframe bei Bild {frame}"
+  "timeline.keyframeAt": "Keyframe bei Bild {frame}",
+  "props.textOutline": "Textumrandung",
+  "props.textOutlineColor": "Umrandungsfarbe"
 }

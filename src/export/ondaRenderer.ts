@@ -295,8 +295,19 @@ const drawClip = async (
     context.font = prepared.font;
     context.textAlign = prepared.textAlign;
     context.textBaseline = prepared.textBaseline;
-    const x = prepared.textAlign === 'left' ? -prepared.boxWidth / 2 : prepared.textAlign === 'right' ? prepared.boxWidth / 2 : 0;
-    context.fillText(prepared.clip.text ?? '', x, 0, prepared.boxWidth);
+    // The same padding and line height as in the preview.
+    const x = prepared.textAlign === 'left' ? -prepared.boxWidth / 2 + 12 : prepared.textAlign === 'right' ? prepared.boxWidth / 2 - 12 : 0;
+    const lines = (prepared.clip.text ?? '').split('\n');
+    const lineHeight = (prepared.clip.fontSize ?? 48) * 1.1;
+    const outline = prepared.clip.textStrokeWidth ?? 0;
+    context.lineWidth = outline * 2;
+    context.lineJoin = 'round';
+    context.strokeStyle = prepared.clip.textStrokeColor ?? '#000000';
+    lines.forEach((line, index) => {
+      const y = (index - (lines.length - 1) / 2) * lineHeight;
+      if (outline > 0) context.strokeText(line, x, y, prepared.boxWidth - 24);
+      context.fillText(line, x, y, prepared.boxWidth - 24);
+    });
   } else if (prepared.asset?.image) {
     const effects = activeEffects(prepared.clip.effects);
     const image = prepared.asset.image;

@@ -114,13 +114,17 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
                 : 'center',
           color: clip.textColor ?? '#ffffff',
           fontFamily: clip.fontFamily ?? 'Inter, sans-serif',
-          fontSize: clip.fontSize ?? 64,
+          // Composition pixels, so that the preview shows the size the export will have.
+          fontSize: `calc(var(--px, 1px) * ${clip.fontSize ?? 64})`,
           fontWeight: clip.fontWeight ?? 600,
           textAlign: clip.textAlign ?? 'center',
           backgroundColor: clip.textBackground ?? 'transparent',
           whiteSpace: 'pre-wrap',
           lineHeight: 1.1,
-          padding: '0 12px',
+          padding: '0 calc(var(--px, 1px) * 12)',
+          // Half of a stroke lies under the letters, so twice the wanted width shows as that width.
+          WebkitTextStroke: clip.textStrokeWidth ? `calc(var(--px, 1px) * ${clip.textStrokeWidth * 2}) ${clip.textStrokeColor ?? '#000000'}` : undefined,
+          paintOrder: 'stroke fill',
           pointerEvents: 'none',
         }}
       >
@@ -131,7 +135,7 @@ export const ClipRenderer = ({ clip, outgoing, muted, frame, playing, fps, seekV
 
   // With effects, the element only supplies pictures and the canvas on top of it is shown.
   const effects = activeEffects(clip.effects);
-  const stacked: React.CSSProperties = { ...(style as React.CSSProperties), position: 'absolute', top: 0, left: 0 };
+  const stacked: React.CSSProperties = { ...(style as React.CSSProperties), position: 'absolute', inset: 0, margin: 'auto' };
   const mediaStyle: React.CSSProperties = effects.length > 0 ? { ...stacked, opacity: 0 } : (style as React.CSSProperties);
 
   if (clip.type === 'image') {

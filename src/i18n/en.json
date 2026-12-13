@@ -662,5 +662,7 @@
   "animation.paste": "Paste",
   "animation.reverse": "Reverse",
   "animation.clear": "Remove",
-  "timeline.keyframeAt": "Keyframe at frame {frame}"
+  "timeline.keyframeAt": "Keyframe at frame {frame}",
+  "props.textOutline": "Text outline",
+  "props.textOutlineColor": "Outline color"
 }

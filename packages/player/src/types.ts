@@ -52,6 +52,8 @@ export interface PlayerClip {
   readonly textColor?: string;
   readonly textAlign?: 'left' | 'center' | 'right';
   readonly textBackground?: string;
+  readonly textStrokeWidth?: number;
+  readonly textStrokeColor?: string;
   readonly transitionIn: TransitionType;
   readonly transitionDurationInFrames: number;
 }

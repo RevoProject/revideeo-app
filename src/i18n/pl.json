@@ -662,5 +662,7 @@
   "animation.paste": "Wklej",
   "animation.reverse": "Odwróć",
   "animation.clear": "Usuń",
-  "timeline.keyframeAt": "Keyframe, klatka {frame}"
+  "timeline.keyframeAt": "Keyframe, klatka {frame}",
+  "props.textOutline": "Obramowanie tekstu",
+  "props.textOutlineColor": "Kolor obramowania"
 }

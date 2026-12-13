@@ -248,6 +248,10 @@ export const NativePlayer = forwardRef<NativePlayerHandle, NativePlayerProps>(
                     style={{
                       position: 'absolute',
                       inset: 0,
+                      // A layer smaller than the frame is placed around its centre, as in the export.
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
                       opacity: isActive ? 1 : 0,
                       pointerEvents: 'none',
                     }}

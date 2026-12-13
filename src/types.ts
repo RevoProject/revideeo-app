@@ -59,6 +59,9 @@ export interface StoredClip {
   textColor?: string;
   textAlign?: 'left' | 'center' | 'right';
   textBackground?: string;
+  /** Outline around the letters, in composition pixels. */
+  textStrokeWidth?: number;
+  textStrokeColor?: string;
   waveform?: number[];
   linkedClipId?: string;
   transitionIn: TransitionType;
