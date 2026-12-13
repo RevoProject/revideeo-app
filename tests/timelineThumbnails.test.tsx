@@ -74,10 +74,9 @@ describe('TimelineClip type badges', () => {
         {...baseClipProps}
       />
     );
-    // The video badge uses the "media.video" translation key which resolves to "VIDEO"
-    // and uses the Film icon + blue badge
+    // The type is shown as a coloured title strip and named for screen readers.
     expect(html).toContain('media.video');
-    expect(html).toContain('bg-blue-950/80');
+    expect(html).toContain('data-clip-kind="video"');
   });
 
   it('renders an audio badge for audio clips', () => {
@@ -90,7 +89,7 @@ describe('TimelineClip type badges', () => {
       />
     );
     expect(html).toContain('media.audio');
-    expect(html).toContain('bg-pink-950/80');
+    expect(html).toContain('data-clip-kind="audio"');
   });
 
   it('renders an image badge for image clips', () => {
@@ -103,7 +102,7 @@ describe('TimelineClip type badges', () => {
       />
     );
     expect(html).toContain('media.image');
-    expect(html).toContain('bg-amber-950/80');
+    expect(html).toContain('data-clip-kind="image"');
   });
 
   it('renders a text badge for text clips', () => {
@@ -116,7 +115,7 @@ describe('TimelineClip type badges', () => {
       />
     );
     expect(html).toContain('media.text');
-    expect(html).toContain('bg-blue-950/80');
+    expect(html).toContain('data-clip-kind="text"');
   });
 });
 
@@ -204,7 +203,7 @@ describe('video track name preservation', () => {
 // ---------------------------------------------------------------------------
 
 describe('image tracks remain unchanged', () => {
-  it('image clip uses amber badge styling', () => {
+  it('image clip is marked as an image', () => {
     const clip = makeClip('image');
     const html = renderToString(
       <TimelineClip
@@ -213,8 +212,7 @@ describe('image tracks remain unchanged', () => {
         {...baseClipProps}
       />
     );
-    expect(html).toContain('bg-amber-700/40');
-    expect(html).toContain('bg-amber-950/80');
+    expect(html).toContain('data-clip-kind="image"');
   });
 
   it('image clip does not render video badge', () => {
@@ -226,6 +224,6 @@ describe('image tracks remain unchanged', () => {
         {...baseClipProps}
       />
     );
-    expect(html).not.toContain('bg-blue-950/80');
+    expect(html).not.toContain('media.video');
   });
 });

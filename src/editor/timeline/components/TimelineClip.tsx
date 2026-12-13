@@ -4,13 +4,22 @@
  * See LICENSE file in the project root for full license information.
  */
 
-import type { StoredClip } from '../../../types';
-import { Film, Image, Type, Volume2 } from 'lucide-react';
+import type { StoredClip, TransitionType } from '../../../types';
+import { Film, Image, Link2, Type, Volume2 } from 'lucide-react';
 import { ClipThumbnailStrip } from './ClipThumbnailStrip';
 import { ClipTrimHandles } from './ClipTrimHandles';
 import { ClipFadeHandles } from './ClipFadeHandles';
+import { ClipWaveform } from './ClipWaveform';
 import { TransitionHandle } from './TransitionHandle';
 import { useTranslation } from '../../../i18n';
+
+// One colour per media type: a solid title strip over a darker body.
+const KINDS = {
+  video: { icon: Film, label: 'media.video', body: 'bg-[#1b2942]', strip: 'bg-[#2c5aad]', edge: 'ring-[#5b93f5]/60' },
+  audio: { icon: Volume2, label: 'media.audio', body: 'bg-[#10302a]', strip: 'bg-[#197056]', edge: 'ring-[#3ec99a]/60' },
+  image: { icon: Image, label: 'media.image', body: 'bg-[#372a14]', strip: 'bg-[#8d611b]', edge: 'ring-[#e0a33b]/60' },
+  text: { icon: Type, label: 'media.text', body: 'bg-[#292145]', strip: 'bg-[#634bb8]', edge: 'ring-[#9d7cf4]/60' },
+};
 
 interface TimelineClipProps {
   clip: StoredClip;
@@ -27,6 +36,7 @@ interface TimelineClipProps {
   transitionWidth: string;
   transitionTitle: string;
   transitionLabel?: string;
+  transitionType?: TransitionType;
   left: string;
   width: string;
   onContextMenu: (event: React.MouseEvent<HTMLDivElement>) => void;
@@ -57,6 +67,7 @@ export const TimelineClip = ({
   transitionWidth,
   transitionTitle,
   transitionLabel,
+  transitionType,
   left,
   width,
   onContextMenu,
@@ -72,6 +83,11 @@ export const TimelineClip = ({
   onTransitionContextMenu,
 }: TimelineClipProps) => {
   const { t } = useTranslation();
+  const kind = KINDS[clip.type ?? 'video'];
+  const KindIcon = kind.icon;
+  const percentOfClip = (frames: number) => Math.min(100, (frames / Math.max(1, clip.durationInFrames)) * 100);
+  const fadeIn = percentOfClip((clip.type === 'audio' ? clip.audioFadeInFrames : clip.fadeInFrames) ?? 0);
+  const fadeOut = percentOfClip((clip.type === 'audio' ? clip.audioFadeOutFrames : clip.fadeOutFrames) ?? 0);
   return (
   <>
     <div
@@ -81,26 +97,31 @@ export const TimelineClip = ({
       onClick={onClick}
       data-clip-id={clip.id}
       data-clip-index={index}
+      data-clip-kind={clip.type ?? 'video'}
       style={{ left, width, touchAction: 'none' }}
-      className={`group absolute top-2 bottom-2 min-w-[24px] overflow-hidden rounded-md border cursor-grab active:cursor-grabbing transition-[box-shadow,filter] hover:brightness-110 z-[1] ${clip.type === 'audio' ? 'border-pink-700 bg-pink-800/50 hover:bg-pink-800/70' : clip.type === 'text' ? 'border-blue-700 bg-blue-800/40 hover:bg-blue-800/60' : clip.type === 'image' ? 'border-amber-600 bg-amber-700/40 hover:bg-amber-700/60' : 'border-blue-700 bg-blue-800/40 hover:bg-blue-800/60'} ${clip.groupId ? 'border-t-2 border-t-emerald-400' : ''} ${isSelected ? '!z-10 ring-2 ring-blue-500 shadow-lg shadow-blue-500/20' : ''}`}
+      className={`group absolute top-2 bottom-2 flex min-w-[24px] cursor-grab flex-col overflow-hidden rounded-md transition-[filter] hover:brightness-110 active:cursor-grabbing ${kind.body} ${isSelected ? 'z-10' : 'z-[1]'}`}
     >
-      <ClipThumbnailStrip clipId={clip.id} thumbnails={thumbnails} trimStart={trimStart} trimEnd={trimEnd} />
-      {(clip.fadeInFrames ?? 0) > 0 && (
-        <div className="pointer-events-none absolute inset-y-0 left-0 z-[2]" style={{ width: `${Math.min(100, ((clip.fadeInFrames ?? 0) / Math.max(1, clip.durationInFrames)) * 100)}%`, background: 'linear-gradient(to right, rgba(0,0,0,0.6), transparent)' }} />
-      )}
-      {(clip.fadeOutFrames ?? 0) > 0 && (
-        <div className="pointer-events-none absolute inset-y-0 right-0 z-[2]" style={{ width: `${Math.min(100, ((clip.fadeOutFrames ?? 0) / Math.max(1, clip.durationInFrames)) * 100)}%`, background: 'linear-gradient(to left, rgba(0,0,0,0.6), transparent)' }} />
-      )}
-      {clip.type === 'audio' && (clip.waveform?.length ?? 0) > 0 && <div className="pointer-events-none absolute inset-x-1 top-2 bottom-7 z-[1] flex items-center gap-px opacity-95">{clip.waveform?.map((peak, barIndex) => <span key={`${clip.id}-wave-${barIndex}`} className="relative min-w-0 flex-1 bg-pink-200/15" style={{ height: '100%' }}><span className="absolute left-0 right-0 top-1/2 -translate-y-1/2 rounded-full bg-pink-200/85" style={{ height: `${Math.max(2, peak * 80)}%` }} /></span>)}</div>}
-      {showName && <div className="relative z-10 truncate bg-black/20 px-1.5 py-1 text-[10px] text-blue-100">{clip.type === 'text' ? clip.text ?? t('props.standardText') : assetName}</div>}
-      {clip.type === 'text' && <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center"><span className="inline-flex max-w-[90%] items-center gap-1 rounded bg-blue-950/80 px-1.5 py-0.5 text-[9px] font-semibold text-blue-100"><Type size={10} />{t('media.text')}</span></div>}
-      {clip.type === 'audio' && <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center"><span className="inline-flex max-w-[90%] items-center gap-1 rounded bg-pink-950/80 px-1.5 py-0.5 text-[9px] font-semibold text-pink-200"><Volume2 size={10} />{t('media.audio')}</span></div>}
-      {clip.type === 'image' && <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center"><span className="inline-flex max-w-[90%] items-center gap-1 rounded bg-amber-950/80 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200"><Image size={10} />{t('media.image')}</span></div>}
-      {clip.type === 'video' && <div className="pointer-events-none absolute inset-x-0 bottom-2 z-10 flex justify-center"><span className="inline-flex max-w-[90%] items-center gap-1 rounded bg-blue-950/80 px-1.5 py-0.5 text-[9px] font-semibold text-blue-200"><Film size={10} />{t('media.video')}</span></div>}
-      <ClipTrimHandles disabled={locked} onTrimLeftPointerDown={onTrimLeftPointerDown} onTrimRightPointerDown={onTrimRightPointerDown} />
-      <ClipFadeHandles disabled={locked} onFadeInPointerDown={onFadeInPointerDown ?? (() => undefined)} onFadeOutPointerDown={onFadeOutPointerDown ?? (() => undefined)} />
+      <div className={`relative z-10 flex h-[18px] shrink-0 items-center gap-1 px-1.5 text-[10px] font-medium text-white ${kind.strip}`}>
+        <KindIcon size={11} className="shrink-0 opacity-80" aria-hidden="true" />
+        <span className="sr-only">{t(kind.label)}</span>
+        {showName && <span className="truncate">{clip.type === 'text' ? clip.text ?? t('props.standardText') : assetName}</span>}
+        {clip.groupId && <Link2 size={11} className="ml-auto shrink-0" aria-hidden="true" />}
+      </div>
+      <div className="relative min-h-0 flex-1">
+        {clip.type !== 'audio' && <ClipThumbnailStrip clipId={clip.id} thumbnails={thumbnails} trimStart={trimStart} trimEnd={trimEnd} />}
+        {clip.type === 'audio' && (clip.waveform?.length ?? 0) > 0 && <ClipWaveform peaks={clip.waveform ?? []} trimStart={trimStart} trimEnd={trimEnd} />}
+        {(fadeIn > 0 || fadeOut > 0) && (
+          <svg className="pointer-events-none absolute inset-0 z-[2] h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            {fadeIn > 0 && <><path d={`M0 0 L${fadeIn} 0 L0 100 Z`} fill="black" fillOpacity="0.55" /><path d={`M0 100 L${fadeIn} 0`} stroke="white" strokeOpacity="0.8" vectorEffect="non-scaling-stroke" /></>}
+            {fadeOut > 0 && <><path d={`M100 0 L${100 - fadeOut} 0 L100 100 Z`} fill="black" fillOpacity="0.55" /><path d={`M${100 - fadeOut} 0 L100 100`} stroke="white" strokeOpacity="0.8" vectorEffect="non-scaling-stroke" /></>}
+          </svg>
+        )}
+      </div>
+      <div className={`pointer-events-none absolute inset-0 z-20 rounded-md ring-inset ${isSelected ? 'ring-2 ring-white' : `ring-1 ${kind.edge}`}`} />
+      <ClipTrimHandles disabled={locked} selected={isSelected} onTrimLeftPointerDown={onTrimLeftPointerDown} onTrimRightPointerDown={onTrimRightPointerDown} />
+      <ClipFadeHandles disabled={locked} selected={isSelected} fadeIn={fadeIn} fadeOut={fadeOut} onFadeInPointerDown={onFadeInPointerDown ?? (() => undefined)} onFadeOutPointerDown={onFadeOutPointerDown ?? (() => undefined)} />
     </div>
-    {hasTransition && <TransitionHandle left={transitionLeft} width={transitionWidth} title={transitionTitle} label={transitionLabel} top="8px" bottom="8px" onPointerDown={onTransitionPointerDown} onDoubleClick={onTransitionDoubleClick} onContextMenu={onTransitionContextMenu} />}
+    {hasTransition && <TransitionHandle left={transitionLeft} width={transitionWidth} title={transitionTitle} label={transitionLabel} type={transitionType} onPointerDown={onTransitionPointerDown} onDoubleClick={onTransitionDoubleClick} onContextMenu={onTransitionContextMenu} />}
   </>
   );
 };

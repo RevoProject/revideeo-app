@@ -75,7 +75,7 @@ export const TimelineControls = ({
         {!mobile && t('timeline.split')}
       </button>
       {!mobile && onFitZoom && <button onClick={onFitZoom} title={t('timeline.fitTimeline')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[#202124] px-3 text-gray-300 font-medium transition-colors hover:bg-[#2a2b30] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"><Shrink size={14} className="text-blue-400" />{t('timeline.fitTimeline')}</button>}
-      <input ref={seekbarRef} data-testid="timeline-seekbar" type="range" min="0" max={totalFrames} defaultValue={currentFrame} onChange={(event) => onSeek(parseInt(event.target.value))} className="flex-1 min-w-0 h-1.5 accent-blue-500 cursor-ew-resize" title={t('timeline.seek')} />
+      <input ref={seekbarRef} data-testid="timeline-seekbar" type="range" min="0" max={totalFrames} defaultValue={currentFrame} onChange={(event) => onSeek(parseInt(event.target.value))} className="timeline-scrubber flex-1 min-w-0" title={t('timeline.seek')} />
       {editingPosition ? (
         <input autoFocus value={positionDraft} onChange={(event) => setPositionDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Escape') setEditingPosition(false); if (event.key === 'Enter') commitPosition(); }} className="w-36 rounded-md border border-blue-500 bg-[#202124] px-2 py-1 text-right font-mono text-xs text-gray-200 outline-none" placeholder={t('timeline.positionPlaceholder')} />
       ) : (

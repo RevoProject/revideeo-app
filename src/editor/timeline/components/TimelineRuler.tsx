@@ -13,9 +13,10 @@ interface TimelineRulerProps {
   zoom: number;
   onPointerDown?: () => void;
   onDoubleClick: (event: React.MouseEvent<HTMLDivElement>) => void;
+  children?: React.ReactNode;
 }
 
-export const TimelineRuler = ({ totalFrames, fps, zoom, onPointerDown, onDoubleClick }: TimelineRulerProps) => {
+export const TimelineRuler = ({ totalFrames, fps, zoom, onPointerDown, onDoubleClick, children }: TimelineRulerProps) => {
   const step = getRulerStepSeconds(totalFrames, fps, zoom);
   const marks = Array.from({ length: Math.floor(totalFrames / (step * fps)) + 1 }, (_, index) => {
     const seconds = index * step;
@@ -24,9 +25,12 @@ export const TimelineRuler = ({ totalFrames, fps, zoom, onPointerDown, onDoubleC
     const suffix = fraction > 0 ? `.${Math.round(fraction * 10)}` : '';
     return { frame: Math.min(totalFrames, Math.round(seconds * fps)), label: `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, '0')}${suffix}` };
   });
+  // Four minor ticks between two labelled ones.
+  const minorTick = ((step * fps) / 5 / totalFrames) * 100;
   return (
-    <div className="relative h-8 select-none border-b border-[#2d3037] bg-[#18191c] text-[10px] text-gray-500" style={{ minWidth: `${zoom * 100}%`, width: zoom < 1 ? `${zoom * 100}%` : undefined }} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
-      {marks.map((mark) => <div key={mark.frame} className="absolute top-0 h-full border-l border-[#34363d]" style={{ left: `${(mark.frame / totalFrames) * 100}%` }}><span className="absolute left-1 top-1 whitespace-nowrap font-mono">{mark.label}</span></div>)}
+    <div className="@container relative h-8 select-none border-b border-[#2a2c33] bg-[#141517] text-[10px] tabular-nums text-gray-500" style={{ minWidth: `${zoom * 100}%`, width: zoom < 1 ? `${zoom * 100}%` : undefined, backgroundImage: 'linear-gradient(to right, #34363e 1px, transparent 1px)', backgroundSize: `${minorTick}% 4px`, backgroundPosition: 'left bottom', backgroundRepeat: 'repeat-x' }} onPointerDown={onPointerDown} onDoubleClick={onDoubleClick}>
+      {marks.map((mark, index) => <div key={mark.frame} className="absolute bottom-0 h-2.5 border-l border-[#5a5d68]" style={{ left: `${(mark.frame / totalFrames) * 100}%` }}>{mark.frame / totalFrames < 0.97 && <span className={`absolute bottom-3 left-0 whitespace-nowrap ${marks.length > 10 && index % 2 ? 'hidden @[560px]:inline' : ''}`}>{mark.label}</span>}</div>)}
+      {children}
     </div>
   );
 };

@@ -4,44 +4,55 @@
  * See LICENSE file in the project root for full license information.
  */
 
-import { ArrowRightLeft } from 'lucide-react';
+import { Blend, ChevronsRight, Droplet, Flame, Maximize2, MoveRight, Sparkles, SquareSplitHorizontal, type LucideIcon } from 'lucide-react';
+import type { TransitionType } from '../../../types';
+
+const ICONS: Record<Exclude<TransitionType, 'none'>, LucideIcon> = {
+  fade: Blend,
+  slide: MoveRight,
+  wipe: SquareSplitHorizontal,
+  push: ChevronsRight,
+  'cross-zoom': Maximize2,
+  'dreamy-zoom': Sparkles,
+  'linear-blur': Droplet,
+  'film-burn': Flame,
+};
 
 interface TransitionHandleProps {
   left: string;
   width: string;
   title: string;
   label?: string;
-  top?: string;
-  bottom?: string;
+  type?: TransitionType;
   onPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
   onDoubleClick: (event: React.MouseEvent<HTMLDivElement>) => void;
   onContextMenu?: (event: React.MouseEvent<HTMLDivElement>) => void;
 }
 
-export const TransitionHandle = ({ left, width, title, label, top = '0', bottom = '0', onPointerDown, onDoubleClick, onContextMenu }: TransitionHandleProps) => (
-  <div
-    onPointerDown={onPointerDown}
-    onDoubleClick={onDoubleClick}
-    onContextMenu={onContextMenu}
-    style={{ left, width, top, bottom, touchAction: 'none', zIndex: 25 }}
-    title={title}
-    className="absolute flex items-center justify-center gap-0.5 cursor-ew-resize rounded-md"
-  >
+// A cross-fade zone: two curves trading places, with the transition type in the middle.
+// It starts low enough to leave the clip name, fade handle and upper part of the trim edge free.
+export const TransitionHandle = ({ left, width, title, label, type = 'fade', onPointerDown, onDoubleClick, onContextMenu }: TransitionHandleProps) => {
+  const Icon = ICONS[type === 'none' ? 'fade' : type];
+  return (
     <div
-      className="absolute inset-0 rounded-md"
-      style={{
-        backgroundColor: 'rgba(192, 38, 211, 0.85)',
-        boxShadow: '0 0 12px rgba(217, 70, 239, 0.6), inset 0 0 6px rgba(217, 70, 239, 0.3)',
-        border: '1px solid rgba(232, 121, 249, 0.9)',
-      }}
-    />
-    <div className="relative z-10 flex items-center gap-0.5">
-      <ArrowRightLeft size={10} className="shrink-0 text-white drop-shadow" />
-      {label && (
-        <span className="text-[8px] font-mono leading-none text-white truncate pointer-events-none max-w-[60px] drop-shadow">
-          {label}
-        </span>
-      )}
+      onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
+      style={{ left, width, top: 'min(43px, 50%)', bottom: '8px', touchAction: 'none' }}
+      title={title}
+      data-transition={type}
+      className="group/transition @container absolute z-[25] cursor-ew-resize"
+    >
+      <div className="absolute inset-0 overflow-hidden rounded-b-md border-x border-white/40 bg-[#0d0e12]/55 backdrop-blur-[2px] transition-colors group-hover/transition:border-white/80 group-hover/transition:bg-[#0d0e12]/35">
+        <svg className="h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0 0 C50 0 50 100 100 100 L0 100 Z" fill="white" fillOpacity="0.14" />
+          <path d="M0 0 C50 0 50 100 100 100 M0 100 C50 100 50 0 100 0" fill="none" stroke="white" strokeOpacity="0.55" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        </svg>
+      </div>
+      <span className="pointer-events-none absolute left-1/2 top-1/2 flex h-[18px] w-[18px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white text-[#17181d] shadow-[0_1px_4px_rgba(0,0,0,0.5)] transition-transform group-hover/transition:scale-110">
+        <Icon size={11} strokeWidth={2.5} />
+      </span>
+      {label && <span className="pointer-events-none absolute inset-x-0 bottom-0.5 hidden truncate px-1 text-center text-[9px] font-medium text-white @[72px]:block">{label}</span>}
     </div>
-  </div>
-);
+  );
+};

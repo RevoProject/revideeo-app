@@ -8,17 +8,22 @@ import { useTranslation } from '../../../i18n';
 
 interface ClipTrimHandlesProps {
   disabled: boolean;
+  selected: boolean;
   onTrimLeftPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
   onTrimRightPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void;
 }
 
-export const ClipTrimHandles = ({ disabled, onTrimLeftPointerDown, onTrimRightPointerDown }: ClipTrimHandlesProps) => {
+export const ClipTrimHandles = ({ disabled, selected, onTrimLeftPointerDown, onTrimRightPointerDown }: ClipTrimHandlesProps) => {
   const { t } = useTranslation();
   if (disabled) return null;
+  // Shown on hover, and on the selected clip for touch screens.
+  const visibility = selected ? 'opacity-100' : 'opacity-0 group-hover:!opacity-100';
+  const grip = `absolute top-0 bottom-0 z-30 flex w-2 cursor-ew-resize items-center justify-center bg-white/85 transition-opacity group-has-[button:hover]:!opacity-0 hover:bg-white ${visibility}`;
+  const notch = <span className="pointer-events-none h-3 w-px bg-black/50" />;
   return (
     <>
-      <div onPointerDown={onTrimLeftPointerDown} style={{ touchAction: 'none' }} className="absolute left-0 top-0 bottom-0 z-30 w-1.5 cursor-ew-resize bg-blue-300/80 opacity-0 transition-opacity group-hover:opacity-100 group-has-[button:hover]:opacity-0 hover:bg-white" title="Przytnij początek klipu" />
-      <div onPointerDown={onTrimRightPointerDown} style={{ touchAction: 'none' }} className="absolute right-0 top-0 bottom-0 z-30 w-1.5 cursor-ew-resize bg-blue-300/80 opacity-0 transition-opacity group-hover:opacity-100 group-has-[button:hover]:opacity-0 hover:bg-white" title={t('timeline.trimEnd')} />
+      <div onPointerDown={onTrimLeftPointerDown} style={{ touchAction: 'none' }} className={`left-0 rounded-l-md ${grip}`} title={t('timeline.trimStart')}>{notch}</div>
+      <div onPointerDown={onTrimRightPointerDown} style={{ touchAction: 'none' }} className={`right-0 rounded-r-md ${grip}`} title={t('timeline.trimEnd')}>{notch}</div>
     </>
   );
 };
