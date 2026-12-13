@@ -3,18 +3,18 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 describe('PWA service worker versioning', () => {
-  it('public/sw.js template contains v11 placeholder', () => {
+  it('public/sw.js template contains v12 placeholder', () => {
     const sw = readFileSync(join(process.cwd(), 'public', 'sw.js'), 'utf8');
-    expect(sw).toContain("CACHE_NAME = 'revideeo-v11'");
-    expect(sw).toContain("STATIC_CACHE = 'revideeo-static-v11'");
+    expect(sw).toContain("CACHE_NAME = 'revideeo-v12'");
+    expect(sw).toContain("STATIC_CACHE = 'revideeo-static-v12'");
   });
 
   it('dist/sw.js contains version-injected cache names after build', () => {
     const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8'));
     const sw = readFileSync(join(process.cwd(), 'dist', 'sw.js'), 'utf8');
-    expect(sw).toContain(`CACHE_NAME = 'revideeo-v${pkg.version}'`);
-    expect(sw).toContain(`STATIC_CACHE = 'revideeo-static-v${pkg.version}'`);
-    expect(sw).not.toContain('revideeo-v11');
+    expect(sw).toContain(`CACHE_NAME = 'revideeo-v${pkg.version}-12'`);
+    expect(sw).toContain(`STATIC_CACHE = 'revideeo-static-v${pkg.version}-12'`);
+    expect(sw).not.toContain('revideeo-v12');
   });
 
   it('dist/sw.js retains core SW functionality', () => {

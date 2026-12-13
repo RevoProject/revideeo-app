@@ -166,6 +166,12 @@ interface TimelineProps {
   mobile?: boolean;
 }
 
+/** How close to a side of the timeline a dragged playhead starts to scroll it, and how fast. */
+const EDGE_PX = 24;
+const EDGE_STEP_PX = 10;
+/** A finger that moved less than this tapped. */
+const TAP_SLOP_PX = 8;
+
 export const Timeline = ({
   clips, markers, assets, totalFrames, currentFrame, fps, selectedClipIds, selectedTrack, trackCount, trackSettings,
   playerRef, isPlaying, onSeek, onSelectClip, onSelectClips, onSelectTrack, onSplit, onQuickTransition, onAddTrack,
@@ -177,6 +183,7 @@ export const Timeline = ({
   const areaRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<TimelineDrag | null>(null);
   const pinchingRef = useRef(false);
+  const tapRef = useRef<{ x: number; y: number } | null>(null);
   const pinchRef = useRef<{ startDist: number; startZoom: number; startAreaWidth: number; playheadViewportX: number } | null>(null);
   const pendingScrollRef = useRef<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -244,6 +251,11 @@ export const Timeline = ({
     const rect = area.getBoundingClientRect();
     onSeek(Math.max(0, Math.min(totalFrames, Math.round(((clientX - rect.left) / rect.width) * totalFrames))));
   }, [onSeek, totalFrames]);
+  const beginPlayheadDrag = (event: React.PointerEvent<HTMLElement>) => {
+    event.stopPropagation();
+    dragRef.current = { kind: 'playhead', startX: event.clientX, moved: false };
+    seekFromClientX(event.clientX);
+  };
   const fitZoom = useCallback(() => {
     setZoom(1);
     if (scrollRef.current) scrollRef.current.scrollLeft = 0;
@@ -268,14 +280,22 @@ export const Timeline = ({
   const beginMarquee = (event: React.PointerEvent<HTMLElement>) => {
     event.stopPropagation();
     if (mobile) {
-      seekFromEvent(event);
-      onClearSelection();
+      // Decided when the finger lifts: a swipe scrolls the timeline and must leave the playhead alone.
+      tapRef.current = { x: event.clientX, y: event.clientY };
       return;
     }
     onSelectClips([]);
     dragRef.current = { kind: 'marquee', startX: event.clientX, startY: event.clientY, moved: false };
     setSelectionBox(null);
     seekFromEvent(event);
+  };
+
+  const endTap = (event: React.PointerEvent<HTMLElement>) => {
+    const tap = tapRef.current;
+    tapRef.current = null;
+    if (!tap || pinchingRef.current || Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > TAP_SLOP_PX) return;
+    seekFromEvent(event);
+    onClearSelection();
   };
 
   useEffect(() => {
@@ -341,7 +361,8 @@ export const Timeline = ({
   useLayoutEffect(() => {
     const shouldFollow = shouldFollowPlayhead(previousFollowStateRef.current, currentFrame, timelineZoom);
     previousFollowStateRef.current = { frame: currentFrame, zoom: timelineZoom };
-    if (!shouldFollow) return;
+    // While the playhead is dragged the view must not run away from the finger.
+    if (!shouldFollow || dragRef.current?.kind === 'playhead') return;
     const scroll = scrollRef.current;
     const area = areaRef.current;
     if (!scroll || !area || totalFrames <= 0) return;
@@ -402,6 +423,13 @@ export const Timeline = ({
         setTransitionDragLabel({ x: event.clientX, y: event.clientY, td });
       } else if (drag.kind === 'playhead') {
         drag.moved = true;
+        // At the sides the timeline moves along, so that the rest of it can be reached.
+        const scroll = scrollRef.current;
+        if (scroll) {
+          const view = scroll.getBoundingClientRect();
+          if (event.clientX > view.right - EDGE_PX) scroll.scrollLeft += EDGE_STEP_PX;
+          else if (event.clientX < view.left + EDGE_PX) scroll.scrollLeft -= EDGE_STEP_PX;
+        }
         seekFromClientX(event.clientX);
       } else if (drag.kind === 'fade-in' || drag.kind === 'fade-out' || drag.kind === 'audio-fade-in' || drag.kind === 'audio-fade-out') {
         if (!drag.moved) { drag.moved = true; onBeginEdit(); }
@@ -443,7 +471,9 @@ export const Timeline = ({
     };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); };
+    // A touch that the browser turns into scrolling ends with a cancel instead.
+    window.addEventListener('pointercancel', onUp);
+    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); };
   }, [areaWidth, clips, getSnapFrame, getTrackAtY, newTrackZoneAt, onBeginEdit, onClipDragEnd, onClipsDropOnNewTrack, onSelectClips, onTransitionDrop, onTransitionResize, onUpdateClipFromDrag, seekFromClientX, totalFrames, trackCount, trackLayouts]);
 
   // The actions keep one identity, so that tracks are not rebuilt on every frame of playback.
@@ -569,14 +599,14 @@ export const Timeline = ({
           <div className="relative min-w-0 flex-1">
             <div ref={rulerRef} className="sticky -top-3 z-[45]">
               {dropZone === 'top' && <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-md border border-dashed border-blue-400 bg-[#16233f] text-[11px] font-semibold text-blue-200">{t('timeline.newTrack')}</div>}
-              <TimelineRuler totalFrames={totalFrames} fps={fps} zoom={timelineZoom} onPointerDown={() => onClearSelection()} onDoubleClick={(event) => { seekFromEvent(event); onClearSelection(); }}>
+              <TimelineRuler totalFrames={totalFrames} fps={fps} zoom={timelineZoom} scrub={mobile} onPointerDown={mobile ? beginPlayheadDrag : () => onClearSelection()} onDoubleClick={(event) => { seekFromEvent(event); onClearSelection(); }}>
                 {clips.filter((clip) => clip.keyframes && selectedClipIds.includes(clip.id)).flatMap((clip) => keyframeFrames(clip).map((local) => (
                   <button key={`${clip.id}:${local}`} type="button" aria-label={t('timeline.keyframeAt', { frame: String(clip.offsetInTimeline + local) })} title={t('timeline.keyframeAt', { frame: String(clip.offsetInTimeline + local) })} onPointerDown={(event) => { event.stopPropagation(); onSeek(clip.offsetInTimeline + local); }} onDoubleClick={(event) => event.stopPropagation()} className="absolute bottom-0 z-[5] flex h-3 w-3 -translate-x-1/2 cursor-pointer items-center justify-center" style={{ left: pct(clip.offsetInTimeline + local) }}><span className="h-[7px] w-[7px] rotate-45 rounded-[1px] bg-amber-300" /></button>
                 )))}
-                <button type="button" data-testid="timeline-playhead-handle" aria-label={t('timeline.playhead')} onPointerDown={(event) => { event.stopPropagation(); dragRef.current = { kind: 'playhead', startX: event.clientX, moved: false }; seekFromClientX(event.clientX); }} className="absolute bottom-0 z-10 flex h-6 w-5 -translate-x-1/2 cursor-ew-resize items-end justify-center" style={{ left: pct(currentFrame) }}><span className="h-4 w-[13px] bg-[#ff5a5f] [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" /></button>
+                <button type="button" data-testid="timeline-playhead-handle" aria-label={t('timeline.playhead')} onPointerDown={beginPlayheadDrag} className={`absolute bottom-0 z-10 flex -translate-x-1/2 cursor-ew-resize touch-none items-end justify-center ${mobile ? 'h-8 w-11' : 'h-6 w-5'}`} style={{ left: pct(currentFrame) }}><span className="h-4 w-[13px] bg-[#ff5a5f] [clip-path:polygon(0_0,100%_0,100%_60%,50%_100%,0_60%)]" /></button>
               </TimelineRuler>
             </div>
-            <div ref={areaRef} className="relative" style={{ height: totalTrackHeight, minWidth: mobile ? undefined : `${timelineZoom * 100}%`, width: mobile && timelineZoom < 1 ? `${timelineZoom * 100}%` : undefined }} onPointerDown={beginMarquee}>
+            <div ref={areaRef} className="relative" style={{ height: totalTrackHeight, minWidth: `${timelineZoom * 100}%`, width: timelineZoom < 1 ? `${timelineZoom * 100}%` : undefined }} onPointerDown={beginMarquee} onPointerUp={endTap} onPointerCancel={() => { tapRef.current = null; }}>
                 <div className="flex flex-col gap-2">
                  {trackLayouts.map((layout) => <div key={layout.trackIndex} style={{ height: layout.height }} className={`relative overflow-hidden rounded-lg border ${selectedTrack === layout.trackIndex ? 'border-[#34466e] bg-[#1c202c]' : 'border-transparent bg-[#1a1b1f]'}`} onPointerDownCapture={beginFadeDrag} onPointerDown={beginMarquee} onDoubleClick={(event) => { if (event.target !== event.currentTarget) return; seekFromEvent(event); onClearSelection(); }} onContextMenu={(event) => { if (event.target === event.currentTarget) onContextMenuEmpty(event, layout.trackIndex); }} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }} onDrop={(event) => handleMediaDrop(event, layout.trackIndex)}>
                   <TrackClips clips={trackClips.get(layout.trackIndex) ?? NO_CLIPS} assetsById={assetsById} selectedClipIds={selectedClipIds} locked={Boolean(trackSettings[layout.trackIndex]?.locked)} totalFrames={totalFrames} areaWidth={areaWidth} withTransitionMenu={Boolean(onContextMenuTransition)} actions={clipActions} />
